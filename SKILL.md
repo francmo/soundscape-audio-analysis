@@ -87,7 +87,7 @@ Flag principali:
 - `--output=<dir>`              cartella di output (default: dir del file audio)
 - `--multichannel=auto|split|downmix-only`  gestione file multicanale (default auto)
 - `--agent/--no-agent`          invocazione agente compositivo (default attivo)
-- `--speech`                    trascrizione dialoghi via faster-whisper + Silero VAD (opt-in, v0.5.0). La traduzione italiana va al cloud (`claude -p`) ed è spenta di default dal 29/11/2026; si accende per una singola esecuzione con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`
+- `--speech`                    trascrizione dialoghi via faster-whisper + Silero VAD (opt-in, v0.5.0). La traduzione italiana va al cloud (`claude -p`) ed è spenta di default dal 29/11/2026; si accende per una singola esecuzione con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`. L'agente attivo di default riceve ancora il testo trascritto, per tenerlo in locale `--no-agent`
 - `--clap-vocab=<file.json>`    vocabolario CLAP dell'utente, ripetibile (v0.20.0): blocchi additivi in `clap.custom_vocabularies` del summary, stessi embedding audio del vocabolario nativo
 - `--no-graphics`               salta tutti i grafici PNG, solo con `--report json` (v0.20.0)
 - `--lang=it|en`                lingua output (default it)

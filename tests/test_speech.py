@@ -168,6 +168,22 @@ def test_translation_cloud_off_by_default(monkeypatch, capsys):
     assert "spenta" in capsys.readouterr().err
 
 
+def test_translation_cloud_default_is_off():
+    """Il valore vero del default, letto in un processo senza la variabile d'ambiente, è spento."""
+    import os
+    import sys
+    from pathlib import Path
+    radice = Path(__file__).resolve().parent.parent
+    codice = "from scripts import config; print(int(config.TRANSLATION_CLOUD_ENABLED))"
+    for valore, atteso in ((None, "0"), ("0", "0"), ("sì", "0"), ("1", "1")):
+        env = {k: v for k, v in os.environ.items() if k != "SOUNDSCAPE_TRADUZIONE_CLOUD"}
+        if valore is not None:
+            env["SOUNDSCAPE_TRADUZIONE_CLOUD"] = valore
+        r = subprocess.run([sys.executable, "-c", codice], cwd=radice, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr[-300:]
+        assert r.stdout.strip() == atteso, valore
+
+
 def test_translation_timeout_fallback(monkeypatch, capsys):
     """Se claude -p va in timeout, fallback a transcript originale."""
     def fake_run(cmd, input=None, timeout=None, **kwargs):

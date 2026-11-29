@@ -11,6 +11,8 @@ Pipeline:
      timestamp assoluti automatica).
 2. `translate_transcript(speech_dict)`:
    - No-op se language_detected == 'it'.
+   - Spenta di default (config.TRANSLATION_CLOUD_ENABLED): il testo trascritto andrebbe a un
+     servizio cloud, quindi senza SOUNDSCAPE_TRADUZIONE_CLOUD=1 resta il trascritto originale.
    - Altrimenti: chunking sopra config.TRANSLATION_CHUNK_THRESHOLD_CHARS,
      subprocess `claude -p --model <TRANSLATION_MODEL>` con prompt via
      stdin. Fallback a transcript originale se claude non in PATH o
@@ -395,6 +397,18 @@ def translate_transcript(
         out["transcript_it"] = transcript
         out["translation_model"] = ""
         out["translation_fallback"] = False
+        return out
+
+    if not config.TRANSLATION_CLOUD_ENABLED:
+        print(
+            "[speech] traduzione nel cloud spenta: traduzione italiana saltata, "
+            "trascritto originale usato (SOUNDSCAPE_TRADUZIONE_CLOUD=1 per accenderla)",
+            file=sys.stderr,
+            flush=True,
+        )
+        out["transcript_it"] = transcript
+        out["translation_model"] = ""
+        out["translation_fallback"] = True
         return out
 
     if shutil.which("claude") is None:

@@ -1,4 +1,5 @@
 """Costanti centralizzate. Cambiare qui una volta per avere l'effetto su tutti i moduli."""
+import os
 from pathlib import Path
 
 # Path di base
@@ -141,7 +142,10 @@ SPEECH_SUGGEST_DOMINANT_PCT = 25.0  # soglia PANNs top_dominant_frames per sugge
 # generare il suggerimento stderr nella fascia intermedia 25-80%.
 SPEECH_AUTO_DOMINANT_PCT = 80.0
 
-# Traduzione via claude -p (v0.5.0)
+# Traduzione via claude -p (v0.5.0). Dal 29/11/2026 è spenta di default, perché manda il testo
+# trascritto a un servizio cloud. Si accende per una singola esecuzione con la variabile
+# d'ambiente SOUNDSCAPE_TRADUZIONE_CLOUD=1.
+TRANSLATION_CLOUD_ENABLED = os.environ.get("SOUNDSCAPE_TRADUZIONE_CLOUD", "") == "1"
 TRANSLATION_MODEL = "claude-haiku-4-5"
 TRANSLATION_TIMEOUT_S = 120
 TRANSLATION_CHUNK_THRESHOLD_CHARS = 8000

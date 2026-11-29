@@ -76,6 +76,7 @@ def test_translation_noop_if_italian():
 
 def test_translation_fallback_if_claude_missing(monkeypatch, capsys):
     """Se shutil.which('claude') ritorna None, fallback con warning stderr."""
+    monkeypatch.setattr(config, "TRANSLATION_CLOUD_ENABLED", True)
     monkeypatch.setattr(speech.shutil, "which", lambda _: None)
     speech_dict = {
         "enabled": True,
@@ -104,6 +105,7 @@ def test_translation_chunking_above_threshold(monkeypatch):
             stderr = ""
         return _R()
 
+    monkeypatch.setattr(config, "TRANSLATION_CLOUD_ENABLED", True)
     monkeypatch.setattr(speech.shutil, "which", lambda _: "/usr/bin/claude")
     monkeypatch.setattr(speech.subprocess, "run", fake_run)
 
@@ -132,6 +134,7 @@ def test_translation_short_single_call(monkeypatch):
             stderr = ""
         return _R()
 
+    monkeypatch.setattr(config, "TRANSLATION_CLOUD_ENABLED", True)
     monkeypatch.setattr(speech.shutil, "which", lambda _: "/usr/bin/claude")
     monkeypatch.setattr(speech.subprocess, "run", fake_run)
 
@@ -146,11 +149,31 @@ def test_translation_short_single_call(monkeypatch):
     assert out["translation_model"] == config.TRANSLATION_MODEL
 
 
+def test_translation_cloud_off_by_default(monkeypatch, capsys):
+    """Senza opt-in il testo non parte: nessuna chiamata a claude -p, anche con il comando nel PATH."""
+    def fake_run(*args, **kwargs):
+        raise AssertionError("chiamata al cloud con la traduzione spenta")
+
+    monkeypatch.setattr(config, "TRANSLATION_CLOUD_ENABLED", False)
+    monkeypatch.setattr(speech.shutil, "which", lambda _: "/usr/bin/claude")
+    monkeypatch.setattr(speech.subprocess, "run", fake_run)
+    out = speech.translate_transcript({
+        "enabled": True,
+        "transcript": "Hello, this is a test.",
+        "language_detected": "en",
+    })
+    assert out["transcript_it"] == "Hello, this is a test."
+    assert out["translation_model"] == ""
+    assert out["translation_fallback"] is True
+    assert "spenta" in capsys.readouterr().err
+
+
 def test_translation_timeout_fallback(monkeypatch, capsys):
     """Se claude -p va in timeout, fallback a transcript originale."""
     def fake_run(cmd, input=None, timeout=None, **kwargs):
         raise subprocess.TimeoutExpired(cmd, timeout)
 
+    monkeypatch.setattr(config, "TRANSLATION_CLOUD_ENABLED", True)
     monkeypatch.setattr(speech.shutil, "which", lambda _: "/usr/bin/claude")
     monkeypatch.setattr(speech.subprocess, "run", fake_run)
 

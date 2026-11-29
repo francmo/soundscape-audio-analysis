@@ -1,5 +1,9 @@
 # Changelog
 
+## [Non rilasciata] - 2026-11-29
+
+- **Traduzione cloud spenta di default.** `translate_transcript` non chiama più `claude -p` senza `SOUNDSCAPE_TRADUZIONE_CLOUD=1`; le trascrizioni restano in originale con `translation_fallback` a vero. Il testo trascritto esce verso un servizio cloud soltanto quando chi lancia l'analisi lo chiede.
+
 ## [0.20.0] - 2026-08-25
 
 Revisione nata dal caso heritage (`ROADMAP_ADDENDUM_caso_heritage_2026-08-14.md`, lezioni 1-10): primo impiego prolungato su un dominio lontano dal progetto, campagna batch su 63 flussi radio religiosi di dieci tradizioni chiusa il 24/08 con 81 sessioni, 4.570 analisi riuscite e zero fallite, e valutazione fuori campione definitiva su 4.216 campioni. Ogni intervento nasce da un limite misurato sul materiale vero. Interfaccia `analyze` storica invariata, campi del summary esistenti intatti, modifiche solo additive, contratto interchange v1.2 non toccato.

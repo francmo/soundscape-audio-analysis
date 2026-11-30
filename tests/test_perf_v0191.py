@@ -129,6 +129,9 @@ def test_embed_prompts_no_cache_bypass(fake_clap):
 
 
 def test_maybe_go_offline_respects_user_env(monkeypatch):
+    # Nella suite intera una prova precedente può aver caricato CLAP davvero e
+    # lasciato il segno nell'ambiente del processo: qui si parte puliti.
+    monkeypatch.delenv("_SOUNDSCAPE_SET_HF_OFFLINE", raising=False)
     monkeypatch.setenv("HF_HUB_OFFLINE", "0")
     semantic_clap._maybe_go_offline()
     import os

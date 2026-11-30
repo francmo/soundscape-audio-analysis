@@ -3,6 +3,7 @@
 ## [Non rilasciata] - 2026-11-29
 
 - **Traduzione cloud spenta di default.** `translate_transcript` non chiama più `claude -p` senza `SOUNDSCAPE_TRADUZIONE_CLOUD=1`; le trascrizioni restano in originale con `translation_fallback` a vero. La modifica riguarda soltanto la traduzione. L'agente compositivo (attivo di default) riceve ancora fino a 3.000 caratteri di trascrizione e 15 segmenti, e la sintesi dei report usa `claude -p`; per tenere il testo in locale si lancia con `--no-agent`.
+- **Suite intera di nuovo verde.** `test_maybe_go_offline_respects_user_env` passava da sola e cadeva nella suite intera, dove una prova precedente carica CLAP e lascia nell'ambiente il segno `_SOUNDSCAPE_SET_HF_OFFLINE`. La prova parte ora da un ambiente pulito.
 
 ## [0.20.0] - 2026-08-25
 

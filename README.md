@@ -109,7 +109,9 @@ In formato BibTeX:
   doi          = {10.5281/zenodo.24985919},
   url          = {https://github.com/francmo/soundscape-audio-analysis},
   note         = {Codice Apache 2.0, vocabolari e tassonomie CC BY 4.0.
-                  DOI della versione 0.21.0 su Zenodo.}
+                  DOI della versione 0.21.0 su Zenodo; il DOI di
+                  concetto 10.5281/zenodo.24985918 risolve sempre
+                  all'ultima versione.}
 }
 ```
 

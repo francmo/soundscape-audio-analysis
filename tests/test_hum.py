@@ -40,10 +40,27 @@ def test_hum_negative_on_pink_noise():
 
 
 def test_hum_baseline_bands_metadata():
-    """Verifica che la baseline sia locale (bande 30-45 e 70-95)."""
+    """Verifica che la baseline sia locale (bande 30-45 e 70-95).
+
+    v0.21.0 (rilievo R29 della prova pilota): la prova confrontava la
+    costante di config con se stessa. Ora ricalcola lo spettro medio con gli
+    stessi parametri e controlla che baseline_db sia la mediana delle due
+    bande locali, lontana dalla mediana globale sul rumore rosa.
+    """
+    import librosa
+    import numpy as np
     path = FIXTURES_DIR / "pink_noise.wav"
     result = hum_check(path)
     assert result["baseline_bands"] == [(30, 45), (70, 95)]
+    y, sr = librosa.load(str(path), sr=result["sr_target"], mono=True)
+    n_fft = result["n_fft"]
+    spettro = np.mean(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 4)), axis=1)
+    f = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
+    locale = ((f >= 30) & (f <= 45)) | ((f >= 70) & (f <= 95))
+    atteso_db = 20 * np.log10(float(np.median(spettro[locale])) + 1e-12)
+    globale_db = 20 * np.log10(float(np.median(spettro)) + 1e-12)
+    assert result["baseline_db"] == pytest.approx(atteso_db, abs=0.01)
+    assert abs(result["baseline_db"] - globale_db) > 3
 
 
 def test_interpret_in_context_flags_musical_flute():

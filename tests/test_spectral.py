@@ -45,6 +45,11 @@ def test_onset_density_label_sparse_vs_dense():
     o2 = onset_analysis(y2, sr2, d2)
     # I transient_dense devono avere density maggiore o uguale al pink
     assert o2["events_per_sec"] >= o1["events_per_sec"]
+    # v0.21.0 (rilievo R34 della prova pilota): la prova portava
+    # density_label nel nome e non lo leggeva.
+    from scripts.locale_it import categoria_densita
+    assert o1["density_label"] == categoria_densita(o1["events_per_sec"])
+    assert o2["density_label"] == categoria_densita(o2["events_per_sec"])
 
 
 # =====================================================================
@@ -107,6 +112,9 @@ def test_spectral_summary_includes_bands_alert_field():
     duration = len(y) / sr
     out = spectral_summary(y, sr, duration)
     assert "bands_schafer_alert" in out
+    # v0.21.0 (rilievo R35 della prova pilota): il docstring promette None
+    # sotto soglia e la prova controllava solo la chiave.
+    assert out["bands_schafer_alert"] is None
 
 
 # =====================================================================

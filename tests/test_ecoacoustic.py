@@ -22,11 +22,21 @@ def test_summary_pink():
 
 
 def test_aci_sine_vs_transient():
-    """Transient dense deve avere ACI più alto di un seno puro."""
-    y1, sr = load_audio_mono(FIXTURES_DIR / "sine_50hz.wav")
-    y2, _ = load_audio_mono(FIXTURES_DIR / "transient_dense.wav")
-    aci_sine = compute_aci(y1, sr)
-    aci_trans = compute_aci(y2, sr)
+    """Transient dense deve avere ACI più alto di un seno puro.
+
+    v0.21.0 (rilievo A25 della prova pilota): la fixture sine_50hz ha il seno
+    fuori dalla banda dell'ACI e rumore rosa, quindi la prova confrontava due
+    rumori. Il seno è ora sintetico a 4 kHz e l'ACI si misura nella banda
+    3,9-4,1 kHz attorno al tono. Su tutta la banda 2-8 kHz, come proponeva il
+    revisore, il seno vale più dei transienti (543 contro 463), perché l'ACI
+    si normalizza bin per bin e i bin lontani dal tono, sul fondo numerico,
+    contano come rumore.
+    """
+    y2, sr = load_audio_mono(FIXTURES_DIR / "transient_dense.wav")
+    t = np.arange(2 * sr) / sr
+    y1 = (0.5 * np.sin(2 * np.pi * 4000 * t)).astype(np.float32)
+    aci_sine = compute_aci(y1, sr, min_freq=3900, max_freq=4100)
+    aci_trans = compute_aci(y2, sr, min_freq=3900, max_freq=4100)
     assert aci_trans > aci_sine
 
 
@@ -51,10 +61,13 @@ def test_ndsi_caveat_fires_on_water_dominant_band():
 
 
 def test_ndsi_caveat_absent_on_real_biophony():
-    """Guardia: con biofonia animale reale (Bird) e poca acqua, niente caveat."""
+    """Guardia: con biofonia animale reale (Bird) più forte dell'acqua, niente
+    caveat. v0.21.0 (rilievo R32 della prova pilota): Water a 0,02 stava già
+    sotto la soglia dell'acqua (0,10) e la prova non esercitava il confronto
+    fra acqua e biofonia; a 0,20 la soglia è superata e decide il confronto."""
     nd = {"ndsi": 0.6}
     classifier = {"top_global": [{"name": "Bird", "score": 0.34},
-                                 {"name": "Water", "score": 0.02}]}
+                                 {"name": "Water", "score": 0.20}]}
     out = ndsi_water_caveat(nd, classifier)
     assert "caveat" not in out
 

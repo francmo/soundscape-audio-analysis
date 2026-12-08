@@ -12,6 +12,10 @@ def test_mean_ci_basic():
     # CI simmetrico attorno alla media e strettamente piu largo della media puntuale
     assert ci.lo < ci.mean < ci.hi
     assert abs((ci.mean - ci.lo) - (ci.hi - ci.mean)) < 1e-6
+    # v0.21.0 (rilievo R31 della prova pilota): la semiampiezza, oltre alla
+    # simmetria. sd = radice di 2,5, errore standard 0,7071, t(0,975; 4) =
+    # 2,7764, semiampiezza 1,9632; con z = 1,96 sarebbe 1,386.
+    assert abs((ci.hi - ci.mean) - 1.9632) < 1e-3
 
 
 def test_mean_ci_degenerate():

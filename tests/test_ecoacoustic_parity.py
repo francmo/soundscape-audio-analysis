@@ -85,7 +85,9 @@ def test_silence_no_nan(parity_results):
 @pytest.mark.parametrize("fname", FIXTURES)
 def test_no_nan_inf_any_fixture(parity_results, fname):
     """Per ogni fixture deterministica, entrambi i backend devono produrre
-    valori finiti in tutti i campi principali."""
+    valori finiti in tutti i campi principali, ADI e AEI compresi (v0.21.0,
+    rilievi A26 e R30 della prova pilota: la prova calcolava ADI e AEI e
+    saltava il loro controllo)."""
     for backend in ("legacy", "maad"):
         res = parity_results[fname][backend]
         for key in ("aci", "bi"):
@@ -94,6 +96,8 @@ def test_no_nan_inf_any_fixture(parity_results, fname):
             assert np.isfinite(res["ndsi"][k]), f"{backend}/{fname}: ndsi.{k}"
         for k in ("h_total", "h_temporal", "h_spectral"):
             assert np.isfinite(res["h_entropy"][k]), f"{backend}/{fname}: h.{k}"
+        for k in ("adi", "aei"):
+            assert np.isfinite(res["adi_aei"][k]), f"{backend}/{fname}: adi_aei.{k}"
 
 
 # ---------- sign NDSI mandatory ----------
@@ -120,16 +124,20 @@ def test_ndsi_sign_coerente(parity_results, fname):
 @pytest.mark.parametrize("fname", ["pink_noise.wav", "biofonia_sintetica.wav"])
 def test_h_spectral_mapping_sueur(parity_results, fname):
     """Dopo fix EAS->1-EAS, H_spectral deve essere ~Sueur in entrambi i
-    backend. Soglia 5% delta relativo."""
+    backend. Soglia 5% delta relativo, 20% solo su pink_noise.
+
+    v0.21.0 (rilievo R33 della prova pilota): la soglia era 20% per tutte le
+    fixture contro il 5% dichiarato; sulla biofonia il delta è 0,0%."""
     leg = parity_results[fname]["legacy"]["h_entropy"]["h_spectral"]
     mad = parity_results[fname]["maad"]["h_entropy"]["h_spectral"]
     denom = max(abs(leg), abs(mad), 1e-9)
     delta = abs(leg - mad) / denom
     # Su pink_noise il delta resta ~16% per differenza nel n_fft/normalizzazione
     # interna di maad. Accettabile come "Sueur compatibile" con tolleranza ampia.
-    assert delta < 0.20, (
+    soglia = 0.20 if fname == "pink_noise.wav" else 0.05
+    assert delta < soglia, (
         f"H_spectral mapping rotto su {fname}: legacy={leg}, maad={mad}, "
-        f"delta={delta:.1%} > 20%"
+        f"delta={delta:.1%} > {soglia:.0%}"
     )
 
 

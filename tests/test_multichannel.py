@@ -34,11 +34,16 @@ def test_load_multichannel_resample_44100_to_48000_no_off_by_one(tmp_path):
 
     Durata ~88 sec per riprodurre il crash originale con input length che
     genera int(n * 48000/44100) = N e librosa che restituisce N+1.
+
+    v0.21.0 (rilievo A24 della prova pilota): 88 s a 44100 Hz fanno un
+    rapporto esatto (4.224.000 campioni a 48000 Hz) e non esercitavano il
+    caso; un campione in più rende il rapporto non intero, e una
+    preallocazione senza allineamento torna a cadere.
     """
     sr_orig = 44100
     sr_target = 48000
     duration_s = 88.0
-    n = int(duration_s * sr_orig)
+    n = int(duration_s * sr_orig) + 1
     rng = np.random.default_rng(42)
     data = (rng.standard_normal((n, 2)) * 0.05).astype(np.float32)
     wav_path = tmp_path / "stereo_44k.wav"

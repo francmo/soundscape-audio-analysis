@@ -79,6 +79,22 @@ def compute_bands(spectrum: np.ndarray, freqs: np.ndarray, sr: int) -> dict:
     return bands
 
 
+def banda_dominante(bands: dict) -> str | None:
+    """Banda Schafer con la quota di energia più alta, oppure None quando
+    nessuna banda ha energia (silenzio, oppure energia tutta fuori dalle sette
+    bande, come un tono sopra i 20 kHz in un file a 48 kHz).
+
+    v0.21.1 (passata di Argon sulla 0.21.0, rilievo R03). Una sola regola per
+    multicanale, narrativa e tabella di corpus; una quota None vale zero. Il
+    multicanale guardava se il canale aveva campioni diversi da zero, e su un
+    canale con l'energia fuori dalle bande restituiva Sub-bass per parità.
+    """
+    if not bands:
+        return None
+    nome, voce = max(bands.items(), key=lambda kv: (kv[1] or {}).get("energy_pct") or 0.0)
+    return nome if ((voce or {}).get("energy_pct") or 0.0) > 0 else None
+
+
 def _spectral_flux(y: np.ndarray, S: np.ndarray | None = None) -> float:
     """Spectral flux rettificato (half-wave), media sui frame STFT.
 

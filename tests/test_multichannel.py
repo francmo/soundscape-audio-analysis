@@ -92,3 +92,18 @@ def test_canale_muto_senza_banda_dominante():
     res = analyze_channels([tono, np.zeros(sr, dtype=np.float32)], sr, "stereo")
     assert res[0]["dominant_band"] == "Mid"
     assert res[1]["dominant_band"] is None
+
+
+def test_canale_con_energia_fuori_dalle_bande_senza_banda_dominante():
+    """Passata di Argon sulla 0.21.0, rilievo R03. Un canale con un tono a
+    22 kHz, campionato a 48 kHz, ha campioni diversi da zero e tutte le
+    quote delle sette bande a zero; la 0.21.0 guardava i campioni e lo
+    dichiarava Sub-bass, mentre narrativa e tabella di corpus dicono non
+    determinata."""
+    from scripts.multichannel import analyze_channels
+    sr = 48000
+    t = np.arange(2 * sr) / sr
+    alto = (0.3 * np.sin(2 * np.pi * 22000 * t)).astype(np.float32)
+    res = analyze_channels([alto], sr, "mono")
+    assert all(v["energy_pct"] == 0.0 for v in res[0]["bands_schafer"].values())
+    assert res[0]["dominant_band"] is None

@@ -256,6 +256,30 @@ def test_banda_dominante_non_determinata_sul_silenzio():
                                      "Mid": {"energy_pct": 3.0}}) == "Mid"
 
 
+def test_banda_dominante_con_una_quota_non_numerica():
+    """Passata di Argon sulla 0.21.0, rilievo R03. Una quota None vale zero;
+    la 0.21.0 confrontava None col numero e sollevava TypeError."""
+    from scripts.narrative import _classify_bands_dominant
+    bande = {"Sub-bass": {"energy_pct": None}, "Mid": {"energy_pct": 3.0}}
+    assert _classify_bands_dominant(bande) == "Mid"
+
+
+def test_tabella_di_corpus_senza_banda_dominante_sul_silenzio():
+    """Prova di guardia (passata di Argon sulla 0.21.0, rilievo R11). La
+    tabella di corpus dice n.d. sul silenzio dalla 0.21.0, e la prova che lo
+    controlla mancava; la prova sul silenzio guardava la sola narrativa."""
+    from scripts import report_styles
+    from scripts.report_pdf import _corpus_metadata_table
+    muto = {n: {"energy_pct": 0.0} for n in ("Sub-bass", "Bass", "Mid")}
+    summaries = [{"metadata": {"filename": "muto.wav"}, "spectral": {"bands_schafer": muto}},
+                 {"metadata": {"filename": "tono.wav"},
+                  "spectral": {"bands_schafer": dict(muto, Mid={"energy_pct": 90.0})}}]
+    stili = report_styles.build_styles(report_styles.register_fonts())
+    tabella = _corpus_metadata_table({}, summaries, stili)
+    colonna = [getattr(riga[5], "text", riga[5]) for riga in tabella._cellvalues[1:]]
+    assert colonna == ["n.d.", "Mid"]
+
+
 def test_spectral_summary_allarme_su_un_segnale_dominato_dalle_basse():
     """Revisione di Astra, rilievo R26. Oltre al caso negativo sul rumore
     rosa, spectral_summary deve portare l'allarme su un segnale dominato

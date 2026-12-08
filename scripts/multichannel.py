@@ -8,7 +8,7 @@ import numpy as np
 from . import config
 from .io_loader import channel_label
 from .technical import compute_levels
-from .spectral import compute_stft_mean, compute_bands, compute_timbre
+from .spectral import banda_dominante, compute_stft_mean, compute_bands, compute_timbre
 
 
 def analyze_channels(channels: list[np.ndarray], sr: int, layout: str) -> list[dict]:
@@ -27,8 +27,7 @@ def analyze_channels(channels: list[np.ndarray], sr: int, layout: str) -> list[d
         _S, spectrum, freqs = compute_stft_mean(ch, sr)
         bands = compute_bands(spectrum, freqs, sr)
         timbre = compute_timbre(ch, sr)
-        dominant = (max(bands.items(), key=lambda kv: kv[1]["energy_pct"])[0]
-                    if np.any(ch) else None)
+        dominant = banda_dominante(bands)
         results.append({
             "index": idx,
             "label": label,

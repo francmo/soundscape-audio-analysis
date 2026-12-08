@@ -2,6 +2,7 @@
 
 Porting da ~/audio-analyzer/analyze.py refactor in funzioni piccole.
 """
+import math
 from typing import Any
 import numpy as np
 
@@ -85,14 +86,23 @@ def banda_dominante(bands: dict) -> str | None:
     bande, come un tono sopra i 20 kHz in un file a 48 kHz).
 
     v0.21.1 (passata di Argon sulla 0.21.0, rilievo R03). Una sola regola per
-    multicanale, narrativa e tabella di corpus; una quota None vale zero. Il
-    multicanale guardava se il canale aveva campioni diversi da zero, e su un
-    canale con l'energia fuori dalle bande restituiva Sub-bass per parità.
+    multicanale, narrativa e tabella di corpus. Il multicanale guardava se il
+    canale aveva campioni diversi da zero, e su un canale con l'energia fuori
+    dalle bande restituiva Sub-bass per parità. La scelta avviene fra le sole
+    quote pubblicate (arrotondate a due decimali) numeriche, finite e
+    positive, così None, NaN e infiniti restano fuori qualunque sia l'ordine
+    delle bande (revisione di Astra sulla 0.21.1, rilievo R03); a parità vale
+    la prima banda.
     """
-    if not bands:
+    validi = []
+    for nome, voce in (bands or {}).items():
+        quota = (voce or {}).get("energy_pct")
+        if (isinstance(quota, (int, float)) and not isinstance(quota, bool)
+                and math.isfinite(quota) and quota > 0):
+            validi.append((nome, float(quota)))
+    if not validi:
         return None
-    nome, voce = max(bands.items(), key=lambda kv: (kv[1] or {}).get("energy_pct") or 0.0)
-    return nome if ((voce or {}).get("energy_pct") or 0.0) > 0 else None
+    return max(validi, key=lambda kv: kv[1])[0]
 
 
 def _spectral_flux(y: np.ndarray, S: np.ndarray | None = None) -> float:
@@ -157,7 +167,18 @@ def top_peaks(spectrum: np.ndarray, freqs: np.ndarray, k: int = 5, dedup_hz: flo
     magnitudine; la 0.20.0 guardava solo i 50 più forti, e con un picco
     largo più di 50 bin la deduplicazione lasciava un solo picco su k.
     """
-    smooth = np.convolve(spectrum, np.ones(5) / 5, mode="same")
+    valori = np.asarray(spectrum, dtype=np.float64)
+    finiti = np.isfinite(valori)
+    if finiti.all():
+        smooth = np.convolve(valori, np.ones(5) / 5, mode="same")
+    else:
+        # v0.21.1 (revisione di Astra sulla 0.21.1, rilievo R08). La media
+        # mobile si fa sui soli bin finiti della finestra, così un NaN
+        # accanto a un picco non lo cancella; uno spettro tutto finito resta
+        # identico a prima.
+        somma = np.convolve(np.where(finiti, valori, 0.0), np.ones(5), mode="same")
+        conta = np.convolve(finiti.astype(np.float64), np.ones(5), mode="same")
+        smooth = np.divide(somma, conta, out=np.full_like(somma, np.nan), where=conta > 0)
     idx_sorted = np.argsort(smooth)[::-1]
     seen: list[float] = []
     out: list[dict] = []
@@ -238,8 +259,12 @@ def compute_bands_schafer_alert(bands: dict,
     sub_bass = ((bands.get("Sub-bass") or {}).get("energy_pct") or 0.0)
     bass = ((bands.get("Bass") or {}).get("energy_pct") or 0.0)
     low_sum = float(sub_bass) + float(bass)
-    # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R07). Scritto così un
-    # valore non finito lascia l'allarme spento, dove `<=` lo accendeva.
+    # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R07, e revisione di
+    # Astra sulla 0.21.1, rilievo R07). Una quota o una soglia non finita
+    # lasciano l'allarme spento; `<=` lo accendeva con NaN, e una quota
+    # infinita lo accendeva con «inf%».
+    if not (math.isfinite(low_sum) and math.isfinite(float(threshold_pct))):
+        return None
     if not low_sum > threshold_pct:
         return None
     return {

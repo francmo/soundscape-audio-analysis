@@ -307,10 +307,20 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
     ndsi_val = float((eco.get("ndsi") or {}).get("ndsi") or 0.0)
     h_total = float((eco.get("h_entropy") or {}).get("h_total") or 0.0)
     bi_val = float(eco.get("bi") or 0.0)
-    adi_val = (eco.get("adi_aei") or {}).get("adi")
+
+    def _numero_finito(valore):
+        # v0.21.1 (revisione di Astra sulla 0.21.1, rilievo R04). Un valore
+        # non numerico, come «n.d.», sollevava ValueError e il PDF perdeva il
+        # radar; ora vale come dato mancante.
+        try:
+            numero = float(valore)
+        except (TypeError, ValueError):
+            return None
+        return numero if math.isfinite(numero) else None
+
+    adi_val = _numero_finito((eco.get("adi_aei") or {}).get("adi"))
     if adi_val is None:
-        adi_val = eco.get("adi")
-    adi_val = float(adi_val) if adi_val is not None and math.isfinite(float(adi_val)) else None
+        adi_val = _numero_finito(eco.get("adi"))
     from .ecoacoustic import bi_in_db_khz
 
     axes = ["ACI", "NDSI", "H", "BI", "ADI"]

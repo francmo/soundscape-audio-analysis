@@ -317,6 +317,41 @@ def test_top_peaks_salta_i_bin_non_finiti():
         assert abs(picco["freq_hz"] - freqs[b]) < 11
 
 
+def test_banda_dominante_ignora_le_quote_non_finite():
+    """Revisione di Astra sulla 0.21.1, rilievo R03. Con un NaN prima di una
+    quota valida la banda restava non determinata, con l'ordine inverso
+    usciva Mid, e una quota infinita vinceva su tutte; ora contano le sole
+    quote finite e positive, in qualunque ordine."""
+    from scripts.narrative import _classify_bands_dominant
+    nan, inf = float("nan"), float("inf")
+    assert _classify_bands_dominant({"Sub-bass": {"energy_pct": nan}, "Mid": {"energy_pct": 3.0}}) == "Mid"
+    assert _classify_bands_dominant({"Mid": {"energy_pct": 3.0}, "Sub-bass": {"energy_pct": nan}}) == "Mid"
+    assert _classify_bands_dominant({"Sub-bass": {"energy_pct": inf}, "Mid": {"energy_pct": 3.0}}) == "Mid"
+    assert _classify_bands_dominant({"Sub-bass": {"energy_pct": nan}, "Mid": {"energy_pct": None}}) == "non determinata"
+
+
+def test_allarme_delle_basse_spento_con_valori_infiniti():
+    """Revisione di Astra sulla 0.21.1, rilievo R07. Con una quota infinita
+    l'allarme usciva con «inf%», con una soglia meno infinito scattava anche
+    su quote nulle."""
+    assert compute_bands_schafer_alert({"Sub-bass": {"energy_pct": float("inf")},
+                                        "Bass": {"energy_pct": 1.0}}) is None
+    nulle = {"Sub-bass": {"energy_pct": 0.0}, "Bass": {"energy_pct": 0.0}}
+    assert compute_bands_schafer_alert(nulle, threshold_pct=float("-inf")) is None
+
+
+def test_top_peaks_trova_il_picco_accanto_ai_bin_non_finiti():
+    """Revisione di Astra sulla 0.21.1, rilievo R08. Con un NaN su ciascun
+    lato del picco tutte le finestre della media mobile che lo contengono
+    diventavano NaN e la lista usciva vuota."""
+    freqs = np.arange(2049) * (22050 / 4096)
+    spettro = np.zeros(freqs.size)
+    spettro[100] = 3.0
+    spettro[99] = spettro[101] = np.nan
+    picchi = top_peaks(spettro, freqs, k=1)
+    assert len(picchi) == 1 and abs(picchi[0]["freq_hz"] - freqs[100]) < 11
+
+
 # Prove di guardia della stessa passata, che passano anche sulla 0.21.0;
 # ognuna cade su un mutante mirato del codice (esiti nella candidatura).
 

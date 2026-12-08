@@ -334,6 +334,10 @@ def test_motore_maad_indipendente_dal_guadagno():
     y = (np.random.default_rng(3).standard_normal(10 * SR) * 0.1).astype(np.float32)
     pieno = ecoacoustic_summary(y, SR, backend="maad")
     basso = ecoacoustic_summary(y * np.float32(1e-7), SR, backend="maad")
+    # Revisione di Astra sulla 0.21.1, rilievo R09. Riferimento non nullo a
+    # guadagno pieno, così un indice sempre a zero non passa.
+    assert pieno["aci"] > 0 and pieno["ndsi"]["ndsi"] != 0
+    assert pieno["h_entropy"]["h_total"] > 0 and pieno["bi"] > 0
     assert basso["aci"] == pytest.approx(pieno["aci"], rel=1e-3)
     assert basso["ndsi"]["ndsi"] == pytest.approx(pieno["ndsi"]["ndsi"], abs=1e-3)
     assert basso["h_entropy"]["h_total"] == pytest.approx(pieno["h_entropy"]["h_total"], abs=1e-3)

@@ -191,3 +191,38 @@ def test_commento_del_radar_dichiara_la_scala_del_bi():
     eco = {"aci": 0.0, "ndsi": {"ndsi": 0.0}, "h_entropy": {"h_total": 0.6},
            "bi": 215.44, "bi_unit": "dB·kHz"}
     assert "BI elevato (215.4 dB·kHz)" in _eco_radar_commentary(eco)
+
+
+@pytest.mark.parametrize("eco_adi, etichetta, raggio", [
+    ({"adi_aei": {"adi": 1.2}}, "1.20", 0.4),
+    ({"adi_aei": {"adi": 0.0}}, "0.00", 0.0),
+    ({}, "n.d.", 0.5),
+    ({"adi_aei": {"adi": "n.d."}}, "n.d.", 0.5),
+    ({"adi": 0.9}, "0.90", 0.3),
+])
+def test_radar_legge_adi_in_ogni_forma(tmp_path, monkeypatch, eco_adi, etichetta, raggio):
+    """Revisione di Astra sulla 0.21.1, rilievo R04. ADI positivo, zero,
+    assente, non numerico e nella vecchia chiave piatta, con etichetta e
+    raggio; un valore non numerico sollevava ValueError e il PDF perdeva il
+    radar."""
+    from matplotlib.projections.polar import PolarAxes
+    from scripts.plotting import plot_ecoacoustic_radar
+    etichette, tracciati = [], []
+    orig_etichette, orig_plot = PolarAxes.set_xticklabels, PolarAxes.plot
+
+    def cattura_etichette(self, labels, *a, **k):
+        etichette.extend(labels)
+        return orig_etichette(self, labels, *a, **k)
+
+    def cattura_plot(self, *a, **k):
+        tracciati.append(list(a[1]))
+        return orig_plot(self, *a, **k)
+
+    monkeypatch.setattr(PolarAxes, "set_xticklabels", cattura_etichette)
+    monkeypatch.setattr(PolarAxes, "plot", cattura_plot)
+    eco = dict({"aci": 641.0, "ndsi": {"ndsi": 0.7}, "h_entropy": {"h_total": 0.98},
+                "bi": 110.94, "bi_unit": "dB·kHz"}, **eco_adi)
+    plot_ecoacoustic_radar(eco, tmp_path / "radar.png")
+    assert dict(e.split("\n", 1) for e in etichette)["ADI"] == etichetta
+    assert tracciati[0][4] == pytest.approx(raggio)
+

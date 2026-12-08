@@ -46,7 +46,7 @@ def _compute_spectrogram(y: np.ndarray, sr: int, n_fft: int = 2048):
 
 
 def _is_silent(Sxx: np.ndarray) -> bool:
-    """True se lo spettrogramma e' piatto/nullo (silenzio digitale o near-floor).
+    """True se lo spettrogramma non ha valori positivi (silenzio digitale).
 
     Guard contro divisioni per zero in maad.features.* (ACI, NDSI, BI).
     Le funzioni maad 1.4.3 non gestiscono internamente il caso `sum(Sxx)==0`
@@ -56,8 +56,14 @@ def _is_silent(Sxx: np.ndarray) -> bool:
     v0.21.1 (passata di Argon sulla 0.21.0, rilievo R09). Silenzio vuol dire
     nessun valore positivo, come nella guardia di ADI e AEI della 0.21.0; la
     soglia 1e-12 sulla somma azzerava ACI, NDSI, H e BI verso -160 dBFS,
-    dove ADI restava calcolato."""
-    return not bool(np.any(Sxx > 0))
+    dove ADI restava calcolato. Il massimo si legge con una riduzione, senza
+    la matrice booleana grande quanto lo spettrogramma (revisione di Astra
+    sulla 0.21.1, rilievo R09-b, circa 198 MB sul brano di 2 ore e 29); i NaN
+    restano fuori dal massimo."""
+    a = np.asarray(Sxx)
+    if a.size == 0:
+        return True
+    return not bool(np.fmax.reduce(a, axis=None) > 0)
 
 
 def compute_aci(y: np.ndarray, sr: int,
@@ -199,7 +205,7 @@ def compute_adi_aei(y: np.ndarray, sr: int,
     from maad.features import acoustic_diversity_index, acoustic_eveness_index
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
     max_f = float(min(max_freq, sr / 2))
-    if not np.any(Sxx > 0):
+    if _is_silent(Sxx):
         # v0.21.0 (rilievi A18 e R21). Sul silenzio maad dà il massimo di ADI
         # (ln 10) come faceva il legacy; nessuna banda è occupata, quindi 0.
         # Solo lo zero esatto, perché ADI e AEI usano una soglia relativa e

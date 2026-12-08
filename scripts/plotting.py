@@ -271,9 +271,9 @@ def plot_structure_timeline(sections: list[dict], total_duration_s: float,
 
 
 def _bi_radar(eco: dict) -> float:
-    """BI normalizzato 0-1 per il radar, sulla scala del summary: 50000 sulla
-    somma dei bin, la stessa soglia per la larghezza del bin in kHz per i
-    valori in dB·kHz del motore legacy dalla v0.21.0."""
+    """BI normalizzato 0-1 per il radar, sulla scala del summary, cioè 50000
+    sulla somma dei bin e la stessa soglia per la larghezza del bin in kHz
+    per i valori in dB·kHz del motore legacy dalla v0.21.0."""
     from .ecoacoustic import bi_in_db_khz
     scala = config.BI_RADAR_SCALA_SOMMA * (
         config.BI_FATTORE_BIN_KHZ if bi_in_db_khz(eco) else 1.0)
@@ -293,7 +293,12 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
     - BI: min(BI/50000, 1) sulla somma dei bin (scala empirica); per i valori
       in dB·kHz del motore legacy dalla v0.21.0 la scala si moltiplica per la
       larghezza del bin in kHz (circa 538)
-    - ADI: gia' 0-3 ~ diviso per 3; fallback 0.5 se mancante
+    - ADI: da `adi_aei` (modalità estesa), diviso per 3; 0.5 se mancante.
+      v0.21.1 (passata di Argon sulla 0.21.0, rilievo R04, e revisione di
+      Astra, rilievo N03): fino alla 0.21.0 il radar leggeva la chiave
+      `adi`, assente dal summary, e l'asse usciva sempre «n.d.»; ADI 0 resta
+      un valore, distinto dal dato mancante. L'etichetta del BI porta dB·kHz
+      quando il summary lo dichiara.
 
     Sostituisce la tabella numerica per una lettura rapida del profilo.
     """
@@ -302,7 +307,11 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
     ndsi_val = float((eco.get("ndsi") or {}).get("ndsi") or 0.0)
     h_total = float((eco.get("h_entropy") or {}).get("h_total") or 0.0)
     bi_val = float(eco.get("bi") or 0.0)
-    adi_val = float(eco.get("adi") or 0.0)
+    adi_val = (eco.get("adi_aei") or {}).get("adi")
+    if adi_val is None:
+        adi_val = eco.get("adi")
+    adi_val = float(adi_val) if adi_val is not None and math.isfinite(float(adi_val)) else None
+    from .ecoacoustic import bi_in_db_khz
 
     axes = ["ACI", "NDSI", "H", "BI", "ADI"]
     norm_values = [
@@ -310,15 +319,15 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
         max(0.0, min(1.0, (ndsi_val + 1.0) / 2.0)),
         max(0.0, min(1.0, h_total)),
         _bi_radar(eco),
-        min(max(adi_val, 0) / 3.0, 1.0) if adi_val else 0.5,
+        min(max(adi_val, 0) / 3.0, 1.0) if adi_val is not None else 0.5,
     ]
 
     raw_labels = [
         f"{aci:.0f}",
         f"{ndsi_val:+.2f}",
         f"{h_total:.2f}",
-        f"{bi_val:.1f}",
-        f"{adi_val:.2f}" if adi_val else "n.d.",
+        f"{bi_val:.1f} dB·kHz" if bi_in_db_khz(eco) else f"{bi_val:.1f}",
+        f"{adi_val:.2f}" if adi_val is not None else "n.d.",
     ]
 
     angles = [i * 2 * math.pi / len(axes) for i in range(len(axes))]

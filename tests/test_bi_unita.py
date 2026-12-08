@@ -131,3 +131,38 @@ def test_tabulate_separa_le_scale_del_bi_e_scarta_i_non_finiti(tmp_path):
     per_scala = {r["bi_unita"]: float(r["bi"]) for r in righe}
     assert per_scala == {"dB·kHz": 22.98, "scikit-maad, soundecology": 111.62}
 
+
+def test_radar_dichiara_la_scala_del_bi_e_legge_adi_dal_summary(tmp_path, monkeypatch):
+    """Rilievo R04 di Argon e rilievo N03 di Astra. Il radar mostrava il BI
+    senza scala e leggeva ADI da una chiave assente, quindi l'asse ADI usciva
+    sempre «n.d.» a metà raggio; ADI 0 è un valore, distinto dal mancante."""
+    from matplotlib.projections.polar import PolarAxes
+    from scripts.plotting import plot_ecoacoustic_radar
+    etichette, tracciati = [], []
+    orig_etichette, orig_plot = PolarAxes.set_xticklabels, PolarAxes.plot
+
+    def cattura_etichette(self, labels, *a, **k):
+        etichette.extend(labels)
+        return orig_etichette(self, labels, *a, **k)
+
+    def cattura_plot(self, *a, **k):
+        tracciati.append(list(a[1]))
+        return orig_plot(self, *a, **k)
+
+    monkeypatch.setattr(PolarAxes, "set_xticklabels", cattura_etichette)
+    monkeypatch.setattr(PolarAxes, "plot", cattura_plot)
+    eco = {"aci": 641.0, "ndsi": {"ndsi": 0.7}, "h_entropy": {"h_total": 0.98},
+           "bi": 110.94, "bi_unit": "dB·kHz", "adi_aei": {"adi": 0.0, "aei": 0.5}}
+    plot_ecoacoustic_radar(eco, tmp_path / "radar.png")
+    per_asse = dict(e.split("\n", 1) for e in etichette)
+    assert per_asse["BI"] == "110.9 dB·kHz"
+    assert per_asse["ADI"] == "0.00"
+    assert tracciati[0][4] == 0.0
+
+
+def test_commento_del_radar_dichiara_la_scala_del_bi():
+    """Rilievo R04 di Argon. Col radar il PDF toglie la tabella degli
+    indici, e il commento arrotondava il BI all'intero, senza scala."""
+    eco = {"aci": 0.0, "ndsi": {"ndsi": 0.0}, "h_entropy": {"h_total": 0.6},
+           "bi": 215.44, "bi_unit": "dB·kHz"}
+    assert "BI elevato (215.4 dB·kHz)" in _eco_radar_commentary(eco)

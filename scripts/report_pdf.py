@@ -972,7 +972,11 @@ def _eco_radar_commentary(eco: dict) -> str:
     soglia_bi = config.BI_ELEVATO_SOMMA * (
         config.BI_FATTORE_BIN_KHZ if _bi_khz(eco) else 1.0)
     if bi_v > soglia_bi:
-        parts.append(f"BI elevato ({bi_v:.0f}) supporta la lettura biofonica")
+        # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R04). Col radar il
+        # PDF toglie la tabella degli indici, quindi la scala del BI si
+        # dichiara qui, con la cifra decimale del radar.
+        valore_bi = f"{bi_v:.1f} dB·kHz" if _bi_khz(eco) else f"{bi_v:.0f}"
+        parts.append(f"BI elevato ({valore_bi}) supporta la lettura biofonica")
     if aci_v > 100000:
         parts.append(f"ACI alto ({aci_v:.0f}) segnala attività spettrale densa")
     return ". ".join(parts) + "."

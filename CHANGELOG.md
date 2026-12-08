@@ -1,5 +1,51 @@
 # Changelog
 
+## [Non rilasciata] - 2026-12-08
+
+Correzioni della passata di Argon sul diff della 0.21.0 rilasciata (lotto R0210, 08/12/2026). I 19 rilievi sono verificati uno per uno sul codice, 12 accolti, 6 accolti in parte e 1 senza correzione; le sigle fra parentesi sono quelle del lotto. I calcoli principali della 0.21.0 reggono, e sui 34 file dell'insieme fissato per la misura della 0.21.0 nessun valore scritto nel summary cambia, nei due motori.
+
+### Scala del BI e suoi lettori
+
+- Il payload dell'agente compositivo porta `bi_unit` e `backend_used` accanto al BI, che dalla 0.21.0 è un'area in dB·kHz circa 93 volte più piccola della somma sui bin (Argon R01).
+- `ecoacoustic_summary` dichiara il motore anche fuori dalla CLI. `tabulate` separa le serie anche per scala del BI, scrive la scala in `corpus_gruppi.csv` e calcola la mediana sui soli numeri finiti (Argon R02).
+- L'etichetta del BI sul radar e il commento accanto al radar dicono dB·kHz con una cifra decimale quando il summary lo dichiara, perché col radar il PDF toglie la tabella degli indici. L'asse ADI del radar legge `adi_aei` e tratta ADI 0 come un valore; fino alla 0.21.0 usciva sempre «n.d.» (Argon R04, Astra N03).
+
+### Indici e casi limite
+
+- Banda dominante con una regola sola per multicanale, narrativa e tabella di corpus, `None` quando nessuna banda ha energia. Il multicanale guardava i campioni del canale, e su un canale con l'energia fuori dalle sette bande (tono a 22 kHz in un file a 48 kHz) diceva Sub-bass (Argon R03).
+- Segnale analitico alla lunghezza esatta fino a 2^22 campioni, circa 3 minuti a 22050 Hz, come `scipy.signal.hilbert` e seewave; oltre resta la lunghezza veloce con zeri in coda. Con la lunghezza veloce l'entropia temporale si scostava di 3,5e-2 su un impulso a lunghezza dispari e di 1,4e-3 su una rampa di un secondo, e al massimo di 8,1e-7 sui 19 file del pacchetto e del corso. La lunghezza esatta costa 0,6 s su una lunghezza prima di 4,2 milioni di campioni (Argon R06 e R15).
+- Il motore maad riconosce il silenzio dall'assenza di valori positivi, come la guardia di ADI della 0.21.0; a guadagno 1e-7 (circa -160 dBFS) azzerava ACI, NDSI, H e BI, che ora restano uguali ai valori a guadagno pieno. ADI e AEI non finiti di maad valgono 0 (Argon R09).
+- Entropia spettrale sui soli bin con potenza positiva, senza le costanti 1e-12. Sul silenzio `h_total` e `h_spectral` valgono 0 e non più -0,0, e `h_spectral` resta uguale a ogni guadagno (Argon R14).
+- In ACI un blocco ha almeno due frame, così un frame di resto si unisce al blocco precedente, e le somme si fanno in float64 (Argon R13).
+- L'allarme delle basse resta spento su una quota non finita, e `top_peaks` salta i bin non finiti invece di chiudere la lista vuota (Argon R07 e R08).
+
+### Prove
+
+- Prove nuove, ciascuna cade sulla 0.21.0 e passa qui. Scala e motore nel payload, nel summary e in tabulate; radar e commento; banda dominante con l'energia fuori banda e con una quota None; entropia alla lunghezza esatta su lunghezze dispari e prime; motore maad a guadagno 1e-7; ultimo blocco di ACI; segno dello zero e guadagno dell'entropia spettrale; allarme e picchi con un NaN.
+- Prove rafforzate, ciascuna cade su un mutante mirato che la sua versione della 0.21.0 lasciava passare. Spettro medio su tre blocchi da 4096 frame (Argon R05), ADI con una banda parziale oltre max_freq aggiunta al solo calcolo (Argon R10), etichette attese della densità degli eventi (Argon R16). Prove di guardia nuove sul peso del bin di DC e sulla tabella di corpus col silenzio, ciascuna verificata con un mutante, e ADI e AEI entro 1e-4 da scikit-maad come dice la voce 0.21.0 (Argon R11).
+- Le prove della revisione di Astra sulla prima stesura e quelle di questa passata stanno in sezioni loro, che dicono contro quale versione cadono, con le prove di guardia segnate (Argon R16).
+- Suite leggera 408 superate e 1 saltata, suite intera 441 superate e 2 saltate (0.21.0, 391 e 424).
+
+### Documenti
+
+- Nella voce 0.21.0 corrette la frase sulle prove della revisione del diff, che contava fra le prove cadute sulla prima stesura cinque prove di guardia e una prova sul peso di DC che mancava, e quella sulla memoria, che contava fra le misure della 0.21.0 una misura intermedia (Argon R11).
+- Docstring del segnale analitico con tempi e memoria delle due lunghezze nella stessa misura (Argon R15); tre due punti nella prosa sostituiti (Argon R18).
+- ROADMAP con l'esito della passata e due punti nuovi per la v0.21.x, i summary senza NaN né Infinity con le prove di `parity_compare` (Argon R12) e NDSI e BI del motore legacy sotto i -140 dBFS.
+
+### Valori prima e dopo
+
+Misura dell'08/12/2026 sullo stesso insieme fissato della voce 0.21.0 (34 file, fixture del repo, segnali sintetici a seme fisso, corpus golden, clip del corso), stessa procedura, codice della 0.21.0 e della 0.21.1. Nessun valore scritto nel summary cambia, nei due motori. Cambiano i casi limite delle correzioni, qui calcolati con le funzioni delle due versioni.
+
+| Caso | 0.21.0 | 0.21.1 |
+|---|---|---|
+| Entropia temporale, impulso isolato in 65.537 campioni | 0,5748 | 0,6095 |
+| Entropia temporale, rampa di 22.051 campioni con energia ai bordi | 0,9884 | 0,9869 |
+| `h_total` e `h_spectral` sul silenzio digitale | -0,0 | 0,0 |
+| Motore maad, rumore a guadagno 1e-7, ACI, NDSI, H totale e BI | 0, 0, 0 e 0 | 547,86, 0,557, 0,9958 e 111,62, uguali al guadagno pieno |
+| Motore legacy, H totale dello stesso rumore a guadagno 1e-7 | 0,9777 | 0,9883, uguale al guadagno pieno |
+| ACI, cinque frame con due frame per blocco | 0,67 | 0,76 |
+| Banda dominante, tono a 22 kHz in un canale a 48 kHz | Sub-bass | nessuna |
+
 ## [0.21.0] - 2026-12-08
 
 Correzioni dei 26 rilievi fondati di una prova pilota di revisione del codice (30/11/2026). Due modelli linguistici di fornitori diversi hanno letto una copia del pacchetto con difetti piantati, e i loro rilievi sul codice originale sono stati verificati uno per uno, 17 su codice e docstring e 9 sulle prove. Le 15 correzioni del calcolo hanno 21 casi di prova nuovi, che cadono sulla 0.20.0 e passano qui; le 9 prove rafforzate cadono ciascuna su un mutante mirato del codice che la loro versione della 0.20.0 lasciava passare. Una revisione di Astra sul diff (lotto V021, 42 rilievi) ha poi trovato regressioni della prima stesura, corrette prima del rilascio (sezione «Revisione del diff»). **Cambiano i numeri** di ACI, entropia temporale, energia delle bande, ADI e AEI, BI e rumore di fondo sui file corti, quindi i summary della 0.20 vanno rianalizzati; la cache dei report di corpus lo fa da sé, perché controlla la versione minore. I valori della 0.20.0 restano riproducibili dal tag `v0.20.0`. Nel summary c'è una chiave nuova e additiva, `ecoacoustic.bi_unit`; il contratto interchange v1.2 resta com'è.
@@ -34,7 +80,7 @@ Correzioni dei 26 rilievi fondati di una prova pilota di revisione del codice (3
 
 - Ventuno casi di prova nuovi sulle correzioni del calcolo dei 26 rilievi, eseguiti anche su una copia del commit 6205354, dove cadono tutti.
 - Nove prove rafforzate (A24, A25, A26 con R30, R29, R31, R32, R33, R34, R35), ciascuna verificata sul codice finale con un mutante mirato che la sua versione della 0.20.0 lasciava passare e la nuova fa cadere (preallocazione senza allineamento nel ricampionamento, ACI che ignora la banda, ADI NaN con una banda vuota, baseline dell'hum sulla mediana globale, intervallo con z al posto di t, caveat NDSI senza il confronto con la biofonia, H spettrale di maad spostato del 10 per cento, etichetta di densità fissa, allarme delle basse sempre acceso). Nella prova di ACI il seno è sintetico a 4 kHz e l'ACI si misura in 3,9-4,1 kHz; su tutta la banda 2-8 kHz il seno vale più dei transienti (543 contro 463), perché l'ACI si normalizza bin per bin.
-- Prove nuove della revisione del diff, che cadono sulla prima stesura (impulso per l'entropia, scala e soglie del BI, valore assoluto del BI, aggregato di tabulate, coda del rumore di fondo, pesi di DC e Nyquist, Nyquist a 13600 Hz, guadagno per ACI e ADI, silenzio per banda dominante e picchi).
+- Prove nuove della revisione del diff. Cadono sulla prima stesura quelle sull'impulso per l'entropia, sulla scala e sulle soglie del BI, sull'aggregato di tabulate, sulla coda del rumore di fondo, sul peso del bin di Nyquist e sul Nyquist a 13600 Hz, sul guadagno di ACI e di ADI nel motore maad, sul silenzio per banda dominante e picchi; sono di guardia, e passano anche sulla prima stesura, quelle sul valore assoluto del BI, sul guadagno di ADI nel motore legacy, sul rumore modulato, sullo spettro medio a blocchi e sull'allarme a 40 Hz. Frase corretta nella 0.21.1 (Argon R11).
 - `tests/parity_compare.py` tratta come differenza un valore non finito da un lato solo.
 - Suite leggera 391 superate e 1 saltata, suite intera 424 superate e 2 saltate (prima 348 e 381).
 
@@ -66,7 +112,7 @@ Su nove brani del corpus golden v1 (da 3 a 150 minuti, field recording e musica 
 
 ### Memoria e tempi
 
-Sul brano più lungo del corpus golden (2 ore e 29, 197,8 milioni di campioni) lo stadio dell'entropia, misurato da solo, aggiunge 9,2 GB alla memoria del processo, contro 6,7 GB della 0.20.0, e impiega 5,7 s contro 2,6, per l'inviluppo di Hilbert dell'intero segnale (circa 45 byte per campione). Il picco dell'analisi intera dello stesso brano, col caricamento dell'MP3, è stato di 13,3 GB con la 0.20.0 e fra 10,7 e 15,3 GB in tre misure della 0.21.0, perché la misura di macOS risente della compressione della memoria. Spettro medio e ADI non creano più matrici temporanee grandi quanto lo spettrogramma.
+Sul brano più lungo del corpus golden (2 ore e 29, 197,8 milioni di campioni) lo stadio dell'entropia, misurato da solo, aggiunge 9,2 GB alla memoria del processo, contro 6,7 GB della 0.20.0, e impiega 5,7 s contro 2,6, per l'inviluppo di Hilbert dell'intero segnale (circa 45 byte per campione). Il picco dell'analisi intera dello stesso brano, col caricamento dell'MP3, è stato di 13,3 GB con la 0.20.0 e di 10,7 GB con la 0.21.0, misurati allo stesso modo, con tutti i file della misura in un solo processo e il brano per ultimo; una misura intermedia, con l'inviluppo intero e prima della correzione sulla memoria dello spettro medio, era arrivata a 15,3 GB. La misura di macOS risente della compressione della memoria. Frase corretta nella 0.21.1 (Argon R11). Spettro medio e ADI non creano più matrici temporanee grandi quanto lo spettrogramma.
 
 ### Traduzione e suite (dal 29/11/2026)
 

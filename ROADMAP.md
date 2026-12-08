@@ -26,9 +26,10 @@ commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
 > innestabile `--clap-vocab`, impronte del checkpoint e cache per modello,
 > guardia anti-allucinazione multilingue, `vocab-eval`, gate di dominio
 > ecoacustico, `tabulate`, `--no-graphics`, path del chiamante nel wrapper,
-> e le correzioni della prova pilota (v0.21.0): ACI, bande dalla potenza
-> media, entropia di Hilbert, ADI e AEI sulle celle, BI in dB·kHz, rumore di
-> fondo senza frame riempiti, statistiche del benchmark col segno.
+> e le correzioni della prova pilota (v0.21.0), cioè ACI, bande dalla
+> potenza media, entropia di Hilbert, ADI e AEI sulle celle, BI in dB·kHz,
+> rumore di fondo senza frame riempiti, statistiche del benchmark col segno,
+> con le correzioni della passata di Argon sul rilascio (v0.21.1).
 > Dettagli release per release in CHANGELOG.md.
 
 ### Capabilities attive
@@ -128,8 +129,19 @@ del segnale analitico, e le soglie in dB·kHz applicate anche ai summary
 precedenti e al motore maad, oltre alla coda del segnale nel rumore di
 fondo, ai pesi di DC e Nyquist nelle bande, alla memoria dello spettro
 medio, all'aggregato di tabulate fra versioni diverse e all'indipendenza dal
-guadagno di ACI e ADI. Argon non ha potuto rivedere il diff (due lanci senza
-esito, letture con un percorso costruito male negate dalla CLI).
+guadagno di ACI e ADI. Argon non ha potuto rivedere il diff della prima
+stesura (due lanci senza esito, letture con un percorso costruito male negate
+dalla CLI).
+
+La passata di Argon sul diff della v0.21.0 rilasciata (08/12/2026, lotto
+R0210, da una cartella col percorso corto) ha dato 19 rilievi, 12 accolti, 6
+accolti in parte e 1 senza correzione, e ha portato la v0.21.1. La scala del
+BI arriva anche al payload dell'agente, al radar, al commento del PDF e alle
+serie di tabulate; la banda dominante ha una regola sola; l'inviluppo di
+Hilbert usa la lunghezza esatta fino a 2^22 campioni; guardie su NaN, sul
+silenzio del motore maad e sul segno dello zero; prove che esercitano ciò
+che dichiarano; due frasi del CHANGELOG della v0.21.0 corrette. Sui file
+misurati nessun numero pubblicato della v0.21.0 cambia alla quarta cifra.
 
 Il piano statistico slitta di nuovo, da v0.21-v0.24 a v0.22-v0.25
 (rinumerazione dell'08/12/2026).
@@ -137,9 +149,6 @@ Il piano statistico slitta di nuovo, da v0.21-v0.24 a v0.22-v0.25
 Restano per una v0.21.x, fuori dai 26 rilievi, i punti trovati durante il
 lavoro e quelli della revisione di Astra su codice preesistente.
 
-- Il radar ecoacustico legge `eco["adi"]`, chiave assente (ADI sta in
-  `adi_aei`), quindi l'asse ADI esce sempre «n.d.», e un ADI uguale a zero
-  segue lo stesso ramo del dato mancante (Astra N03).
 - Il commento del radar nel PDF ignora il gate di dominio e il caveat
   sull'acqua, che la tabella degli indici riporta (Astra N04).
 - Il wrapper maad passa una densità di potenza al modo «soundecology» di
@@ -157,6 +166,15 @@ lavoro e quelli della revisione di Astra su codice preesistente.
   portano la versione del calcolo (Astra N11).
 - Clipping, picco e DC offset misurati sul downmix a 22050 Hz (audit di
   giugno 2026, confermato da Astra).
+- I summary JSON si scrivono con `allow_nan` di serie, quindi un valore non
+  finito esce come `NaN` o `Infinity`, fuori dallo standard JSON e illeggibile
+  per `JSON.parse` della PWA; proposta, valori non finiti scritti come null.
+  `tests/parity_compare.py` non ha prove automatiche e considera uguali due
+  NaN (Argon R12, passata sulla v0.21.0).
+- NDSI e BI del motore legacy cambiano sotto i -140 dBFS (guadagno 1e-7, sotto
+  il fondo dei 24 bit) per le costanti di soglia; il motore maad dalla v0.21.1
+  e ACI, H e ADI del legacy restano uguali a ogni guadagno (misura
+  dell'08/12/2026).
 
 ### Addendum 14/08/2026 - caso heritage, radio religiose (v0.20.0 SHIPPATA il 25/08)
 

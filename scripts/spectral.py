@@ -47,8 +47,8 @@ def compute_bands(spectrum: np.ndarray, freqs: np.ndarray, sr: int) -> dict:
     """Distribuzione energia nelle 7 bande Schafer.
 
     Bande chiuse a sinistra e aperte a destra; la banda che arriva a Nyquist
-    comprende anche il bin a sr/2 (v0.21.0, rilievo A6 della prova pilota:
-    a 22050 Hz il bin a 11025 Hz restava fuori da ogni banda), riconosciuto
+    comprende anche il bin a sr/2 (v0.21.0, rilievo A6 della prova pilota,
+    perché a 22050 Hz il bin a 11025 Hz restava fuori da ogni banda), riconosciuto
     come ultimo bin dello spettro (revisione di Astra, rilievo R02, a 13600 Hz
     librosa lo calcola come 6800,000000000001). Lo spettro è monolaterale,
     quindi un bin interno porta anche l'energia della frequenza negativa e

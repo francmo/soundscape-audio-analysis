@@ -152,10 +152,9 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
         # sul calcolo manuale Sueur identico a quello legacy, preservando la
         # stessa scala [0, 1]. Osservato su Cusack SFDP Vol.1 (55 min),
         # Lockwood Danube (2h29), Lopez Untitled #104 (43 min), ecc.
-        env = np.abs(y.astype(np.float64))
-        env_sum = env.sum() + 1e-12
-        p_t = env / env_sum
-        H_t = float(-np.sum(p_t * np.log2(p_t + 1e-12)) / np.log2(max(len(env), 2)))
+        # v0.21.0: lo stesso inviluppo di Hilbert a blocchi del legacy.
+        from .ecoacoustic import _entropia_temporale_hilbert
+        H_t = _entropia_temporale_hilbert(y)
     se_tuple = spectral_entropy(Sxx, fn, display=False)
     # (EAS, ECU, ECV, EPS, EPS_KURT, EPS_SKEW). EAS convertito a Sueur: 1-EAS.
     eas = float(se_tuple[0]) if isinstance(se_tuple, tuple) else float(se_tuple)

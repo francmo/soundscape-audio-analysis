@@ -190,21 +190,60 @@ def ndsi_water_caveat(ndsi_result: dict, classifier: dict | None) -> dict:
     return out
 
 
+# Blocchi dell'inviluppo di Hilbert (v0.21.0): circa 47,5 s a 22050 Hz, con
+# 16.384 campioni di sovrapposizione per lato, così la memoria resta di pochi
+# MB anche su un file di due ore e mezza.
+HILBERT_BLOCCO = 1 << 20
+HILBERT_MARGINE = 1 << 14
+
+
+def _entropia_temporale_hilbert(y: np.ndarray, blocco: int = HILBERT_BLOCCO,
+                                margine: int = HILBERT_MARGINE) -> float:
+    """Entropia temporale normalizzata dell'inviluppo di Hilbert (Sueur et al.
+    2008, inviluppo predefinito di seewave::H).
+
+    L'inviluppo è il modulo del segnale analitico, calcolato a blocchi con
+    `margine` campioni di sovrapposizione per lato di cui si tiene la parte
+    centrale. L'entropia si accumula per blocchi con H = log2(S) - T/S, dove
+    S è la somma dell'inviluppo e T la somma di e * log2(e). Normalizzata per
+    log2(N); vale 0 sotto i due campioni (rilievo A17 della prova pilota) e
+    sul silenzio.
+    """
+    from scipy.signal import hilbert
+    n = int(y.size)
+    if n < 2:
+        return 0.0
+    somma = 0.0
+    somma_elog = 0.0
+    for start in range(0, n, blocco):
+        a = max(0, start - margine)
+        b = min(n, start + blocco + margine)
+        env = np.abs(hilbert(np.asarray(y[a:b], dtype=np.float64)))
+        env = env[start - a:start - a + min(blocco, n - start)]
+        somma += float(env.sum())
+        pos = env[env > 0]
+        somma_elog += float(np.sum(pos * np.log2(pos)))
+    if somma <= 0:
+        return 0.0
+    return float((np.log2(somma) - somma_elog / somma) / np.log2(n))
+
+
 def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
     """Acoustic Entropy (Sueur et al. 2008).
 
-    H = Ht * Hf dove Ht è entropia temporale dell'envelope e Hf entropia
-    spettrale della PSD media. Normalizzate a [0, 1]. H alto = "complessità"
-    uniformemente distribuita.
+    H = Ht * Hf dove Ht è entropia temporale dell'inviluppo di Hilbert e Hf
+    entropia spettrale della PSD media. Normalizzate a [0, 1]. H alto =
+    "complessità" uniformemente distribuita.
+
+    v0.21.0 (rilievi A15, R13 e A17 della prova pilota): l'inviluppo è quello
+    di Hilbert dichiarato, calcolato a blocchi; fino alla 0.20.0 era |y|, che
+    segue le oscillazioni della portante (un seno stazionario dava 0,987 al
+    posto di 1). Con un solo campione Ht vale 0, dove la 0.20.0 dava NaN.
     """
     import librosa
 
-    # Entropia temporale (envelope di Hilbert normalizzato)
-    env = np.abs(y)
-    env_sum = np.sum(env) + 1e-12
-    p_t = env / env_sum
-    H_t = -np.sum(p_t * np.log2(p_t + 1e-12))
-    H_t_norm = float(H_t / np.log2(len(env)))
+    # Entropia temporale (inviluppo di Hilbert normalizzato)
+    H_t_norm = _entropia_temporale_hilbert(y)
 
     # Entropia spettrale (PSD media normalizzata)
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))

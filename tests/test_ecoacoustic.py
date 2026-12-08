@@ -119,3 +119,34 @@ def test_aci_entro_il_limite_teorico_sul_silenzio_digitale():
     Sb = _magnitudini_banda(y, sr)
     n_blocchi = max(Sb.shape[1] // int(5.0 * sr / 1024), 1)
     assert compute_aci(y, sr) <= 2 * Sb.shape[0] * n_blocchi
+
+
+def test_entropia_temporale_dall_inviluppo_di_hilbert():
+    """Rilievi A15 e R13: l'entropia temporale usa l'inviluppo di Hilbert,
+    come dichiara il docstring e come seewave::H di Sueur. Un seno
+    stazionario ha inviluppo costante, quindi entropia temporale 1; la 0.20.0
+    usava |y|, che segue le oscillazioni della portante."""
+    t = np.arange(3 * SR) / SR
+    y = (0.5 * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
+    assert compute_entropy_h(y, SR)["h_temporal"] > 0.999
+
+
+def test_entropia_temporale_a_blocchi_uguale_al_calcolo_intero():
+    """Il calcolo a blocchi con sovrapposizione, che tiene limitata la
+    memoria sui file lunghi, dà lo stesso valore di un blocco unico sotto la
+    quarta cifra decimale con cui l'indice si scrive (lo scarto, circa 1e-6,
+    viene dai bordi del file, dove ogni trasformata di Hilbert su FFT ha il
+    suo artefatto)."""
+    from scripts.ecoacoustic import _entropia_temporale_hilbert
+    t = np.arange(30 * SR) / SR
+    y = _rumore(30) * (1 + 0.8 * np.sin(2 * np.pi * 0.2 * t)).astype(np.float32)
+    a_blocchi = _entropia_temporale_hilbert(y, blocco=1 << 16, margine=1 << 13)
+    intero = _entropia_temporale_hilbert(y, blocco=1 << 22)
+    assert abs(a_blocchi - intero) < 1e-5
+
+
+def test_entropia_finita_su_un_campione():
+    """Rilievo A17: con un solo campione la normalizzazione divideva per
+    log2(1) = 0 e dava NaN."""
+    h = compute_entropy_h(np.array([0.3], dtype=np.float32), SR)
+    assert all(np.isfinite(v) for v in h.values())

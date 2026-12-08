@@ -101,16 +101,19 @@ In formato BibTeX:
 
 @software{mariano2026soundscapeskill,
   author       = {Mariano, Francesco},
-  title        = {{Soundscape Audio Analysis: una skill Claude Code
+  title        = {{Soundscape Audio Analysis - una skill Claude Code
                    per l'analisi tecnica e compositiva di soundscape
                    e musica elettroacustica}},
   year         = {2026},
-  version      = {v0.20.0},
+  version      = {v0.21.0},
+  doi          = {10.5281/zenodo.24985919},
   url          = {https://github.com/francmo/soundscape-audio-analysis},
-  note         = {Codice Apache 2.0, vocabolari e tassonomie CC BY 4.0}
+  note         = {Codice Apache 2.0, vocabolari e tassonomie CC BY 4.0.
+                  DOI della versione 0.21.0 su Zenodo.}
 }
 ```
 
 In forma discorsiva: "Analisi condotta con Soundscape Audio Analysis
-(Mariano, 2026), documentata nel methodology paper Soundscape Annotation
-(Mariano, 2026, DOI 10.5281/zenodo.20282495)."
+v0.21.0 (Mariano, 2026, DOI 10.5281/zenodo.24985919), documentata nel
+methodology paper Soundscape Annotation (Mariano, 2026, DOI
+10.5281/zenodo.20282495)."

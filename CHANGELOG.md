@@ -1,6 +1,6 @@
 # Changelog
 
-## [Non rilasciata] - 2026-12-08
+## [0.21.0] - 2026-12-08
 
 Correzioni dei 26 rilievi fondati di una prova pilota di revisione del codice (30/11/2026). Due modelli linguistici di fornitori diversi hanno letto una copia del pacchetto con difetti piantati, e i loro rilievi sul codice originale sono stati verificati uno per uno, 17 su codice e docstring e 9 sulle prove. Le 15 correzioni del calcolo hanno 21 casi di prova nuovi, che cadono sulla 0.20.0 e passano qui; le 9 prove rafforzate cadono ciascuna su un mutante mirato del codice che la loro versione della 0.20.0 lasciava passare. Una revisione di Astra sul diff (lotto V021, 42 rilievi) ha poi trovato regressioni della prima stesura, corrette prima del rilascio (sezione «Revisione del diff»). **Cambiano i numeri** di ACI, entropia temporale, energia delle bande, ADI e AEI, BI e rumore di fondo sui file corti, quindi i summary della 0.20 vanno rianalizzati; la cache dei report di corpus lo fa da sé, perché controlla la versione minore. I valori della 0.20.0 restano riproducibili dal tag `v0.20.0`. Nel summary c'è una chiave nuova e additiva, `ecoacoustic.bi_unit`; il contratto interchange v1.2 resta com'è.
 

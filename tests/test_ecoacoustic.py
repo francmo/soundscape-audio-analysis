@@ -140,28 +140,6 @@ def test_aci_entro_il_limite_teorico_sul_silenzio_digitale():
     assert compute_aci(y, sr) <= 2 * Sb.shape[0] * n_blocchi
 
 
-def test_aci_indipendente_dal_guadagno():
-    """Revisione di Astra sulla 0.21.0, rilievo R05. Senza epsilon nel
-    denominatore l'ACI di un segnale e della sua copia attenuata di 260 dB
-    coincidono; con l'epsilon 1e-12 la copia attenuata scendeva."""
-    y = _rumore(10)
-    assert compute_aci(y * np.float32(1e-13), SR) == pytest.approx(compute_aci(y, SR), rel=1e-4)
-
-
-@pytest.mark.parametrize("backend", ["legacy", "maad"])
-def test_adi_aei_indipendenti_dal_guadagno(backend):
-    """Revisione di Astra, rilievo R08. ADI e AEI usano una soglia relativa,
-    quindi una registrazione e la sua copia attenuata danno gli stessi valori.
-    La guardia del motore maad sulla somma della PSD sotto 1e-12 azzerava
-    la copia attenuata."""
-    t = np.arange(4 * SR) / SR
-    y = (0.3 * np.sin(2 * np.pi * 1500 * t) + 0.3 * np.sin(2 * np.pi * 3500 * t)).astype(np.float32)
-    forte = ecoacoustic_summary(y, SR, extended=True, backend=backend)["adi_aei"]
-    debole = ecoacoustic_summary(y * np.float32(1e-7), SR, extended=True, backend=backend)["adi_aei"]
-    assert debole["adi"] == pytest.approx(forte["adi"], abs=1e-3)
-    assert debole["aei"] == pytest.approx(forte["aei"], abs=1e-3)
-
-
 def test_entropia_temporale_dall_inviluppo_di_hilbert():
     """Rilievi A15 e R13. L'entropia temporale usa l'inviluppo di Hilbert,
     come dichiara il docstring e come seewave::H di Sueur. Un seno
@@ -176,44 +154,6 @@ def _entropia_riferimento(env: np.ndarray) -> float:
     p = env / env.sum()
     p = p[p > 0]
     return float(-np.sum(p * np.log2(p)) / np.log2(env.size))
-
-
-@pytest.mark.parametrize("segnale", ["impulso", "rumore_modulato"])
-def test_entropia_temporale_sul_segnale_intero(segnale):
-    """Revisione di Astra sulla 0.21.0, rilievo R06. L'inviluppo si calcola
-    sull'intero segnale e coincide con scipy.signal.hilbert. Su un impulso
-    isolato in 2^21 campioni il calcolo a blocchi della prima stesura dava
-    0,5439 contro 0,5695, perché tagliava le code del segnale analitico."""
-    from scipy.signal import hilbert
-    n = 1 << 21
-    if segnale == "impulso":
-        y = np.zeros(n)
-        y[1 << 19] = 1.0
-    else:
-        t = np.arange(n) / SR
-        y = (np.random.default_rng(3).standard_normal(n) * (1 + 0.8 * np.sin(2 * np.pi * 0.2 * t)))
-        y = y.astype(np.float32)
-    rif = _entropia_riferimento(np.abs(hilbert(y.astype(np.float64))))
-    assert compute_entropy_h(y, SR)["h_temporal"] == pytest.approx(rif, abs=1e-4)
-
-
-@pytest.mark.parametrize("n,segnale", [(65537, "impulso"), (100003, "impulso"),
-                                       (22051, "rampa_ai_bordi")])
-def test_entropia_temporale_alla_lunghezza_esatta(n, segnale):
-    """Passata di Argon sulla 0.21.0, rilievo R06. Fino a 2^22 campioni
-    l'inviluppo si calcola alla lunghezza esatta e coincide con
-    scipy.signal.hilbert anche su lunghezze dispari e prime. La 0.21.0 usava
-    sempre la lunghezza veloce con zeri in coda, e si scostava di 3,5e-2
-    sull'impulso isolato e di 1,4e-3 sulla rampa con l'energia ai bordi."""
-    from scipy.signal import hilbert
-    from scripts.ecoacoustic import _entropia_temporale_hilbert
-    if segnale == "impulso":
-        y = np.zeros(n)
-        y[n // 3] = 1.0
-    else:
-        y = np.linspace(1.0, -1.0, n) + 0.1 * np.random.default_rng(1).standard_normal(n)
-    rif = _entropia_riferimento(np.abs(hilbert(y)))
-    assert _entropia_temporale_hilbert(y) == pytest.approx(rif, abs=1e-9)
 
 
 def test_entropia_finita_su_un_campione():
@@ -254,8 +194,10 @@ def test_adi_conta_le_celle_tempo_frequenza():
     rif_adi = float(acoustic_diversity_index(S, f, fmax=10000, bin_step=1000, dB_threshold=-50))
     rif_aei = float(acoustic_eveness_index(S, f, fmax=10000, bin_step=1000, dB_threshold=-50))
     res = compute_adi_aei(y, SR)
-    assert res["adi"] == pytest.approx(rif_adi, abs=1e-3)
-    assert res["aei"] == pytest.approx(rif_aei, abs=1e-3)
+    # v0.21.1 (passata di Argon, rilievo R11). Tolleranza alla quarta cifra,
+    # come dice il CHANGELOG (scarti misurati 1,2e-5 e 4,5e-6).
+    assert res["adi"] == pytest.approx(rif_adi, abs=1e-4)
+    assert res["aei"] == pytest.approx(rif_aei, abs=1e-4)
 
 
 @pytest.mark.parametrize("backend", ["legacy", "maad"])
@@ -271,10 +213,22 @@ def test_adi_aei_nulli_sul_silenzio_digitale(backend):
 
 def test_adi_solo_bande_intere_fino_a_max_freq():
     """Rilievo A19. Con max_freq 2500 le bande intere da 1000 Hz sono due,
-    come in soundecology e nel motore maad. La 0.20.0 ne aggiungeva una
-    terza fino a 3000 Hz, oltre max_freq."""
+    come in soundecology e come `bands_count` del motore maad (il wrapper
+    maad passa ancora fmax intero alla libreria, ROADMAP). La 0.20.0 ne
+    aggiungeva una terza fino a 3000 Hz, oltre max_freq.
+    Rafforzata nella 0.21.1 (passata di Argon, rilievo R10). Oltre al
+    conteggio, il calcolo. Con un tono a 495 Hz e uno a 2196 Hz, centrati su
+    un bin e con rampe che tengono vuote le altre bande, è occupata una sola
+    banda intera e ADI vale 0; una banda parziale fino a 2500 Hz nel calcolo
+    porterebbe il secondo tono e ADI a ln 2."""
     from scripts.ecoacoustic import compute_adi_aei
     assert compute_adi_aei(_rumore(3), SR, max_freq=2500)["bands_count"] == 2
+    t = np.arange(4 * SR) / SR
+    g = np.minimum(np.clip(t / 0.05, 0, 1), np.clip((4 - t) / 0.05, 0, 1))
+    rampa = 0.5 - 0.5 * np.cos(np.pi * g)
+    toni = rampa * (0.3 * np.sin(2 * np.pi * 46 * SR / 2048 * t)
+                    + 0.3 * np.sin(2 * np.pi * 204 * SR / 2048 * t))
+    assert compute_adi_aei(toni.astype(np.float32), SR, max_freq=2500)["adi"] == 0.0
 
 
 def test_bi_area_indipendente_dalla_finestra():
@@ -299,9 +253,79 @@ def test_bi_area_indipendente_dalla_finestra():
 
 
 # =====================================================================
+# v0.21.0, revisione di Astra sul diff della prima stesura (lotto V021,
+# 08/12/2026). Le prove di questa sezione cadono sulla prima stesura
+# (commit 1cd9a83) e passano sulla 0.21.0, salvo i casi che il docstring
+# segna come guardia.
+# =====================================================================
+
+def test_aci_indipendente_dal_guadagno():
+    """Revisione di Astra sulla 0.21.0, rilievo R05. Senza epsilon nel
+    denominatore l'ACI di un segnale e della sua copia attenuata di 260 dB
+    coincidono; con l'epsilon 1e-12 la copia attenuata scendeva."""
+    y = _rumore(10)
+    assert compute_aci(y * np.float32(1e-13), SR) == pytest.approx(compute_aci(y, SR), rel=1e-4)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_adi_aei_indipendenti_dal_guadagno(backend):
+    """Revisione di Astra, rilievo R08. ADI e AEI usano una soglia relativa,
+    quindi una registrazione e la sua copia attenuata danno gli stessi valori.
+    La guardia del motore maad sulla somma della PSD sotto 1e-12 azzerava
+    la copia attenuata. Il caso maad cade sulla prima stesura; il caso legacy
+    passa anche lì ed è di guardia."""
+    t = np.arange(4 * SR) / SR
+    y = (0.3 * np.sin(2 * np.pi * 1500 * t) + 0.3 * np.sin(2 * np.pi * 3500 * t)).astype(np.float32)
+    forte = ecoacoustic_summary(y, SR, extended=True, backend=backend)["adi_aei"]
+    debole = ecoacoustic_summary(y * np.float32(1e-7), SR, extended=True, backend=backend)["adi_aei"]
+    assert debole["adi"] == pytest.approx(forte["adi"], abs=1e-3)
+    assert debole["aei"] == pytest.approx(forte["aei"], abs=1e-3)
+
+
+@pytest.mark.parametrize("segnale", ["impulso", "rumore_modulato"])
+def test_entropia_temporale_sul_segnale_intero(segnale):
+    """Revisione di Astra sulla 0.21.0, rilievo R06. L'inviluppo si calcola
+    sull'intero segnale e coincide con scipy.signal.hilbert. Su un impulso
+    isolato in 2^21 campioni il calcolo a blocchi della prima stesura dava
+    0,5439 contro 0,5695, perché tagliava le code del segnale analitico. Il
+    caso dell'impulso cade sulla prima stesura; il rumore modulato passa
+    anche lì ed è di guardia."""
+    from scipy.signal import hilbert
+    n = 1 << 21
+    if segnale == "impulso":
+        y = np.zeros(n)
+        y[1 << 19] = 1.0
+    else:
+        t = np.arange(n) / SR
+        y = (np.random.default_rng(3).standard_normal(n) * (1 + 0.8 * np.sin(2 * np.pi * 0.2 * t)))
+        y = y.astype(np.float32)
+    rif = _entropia_riferimento(np.abs(hilbert(y.astype(np.float64))))
+    assert compute_entropy_h(y, SR)["h_temporal"] == pytest.approx(rif, abs=1e-4)
+
+
+# =====================================================================
 # v0.21.1, passata di Argon sulla 0.21.0 (lotto R0210). Ogni prova di
 # questa sezione cade sulla 0.21.0 e passa sulla 0.21.1.
 # =====================================================================
+
+@pytest.mark.parametrize("n,segnale", [(65537, "impulso"), (100003, "impulso"),
+                                       (22051, "rampa_ai_bordi")])
+def test_entropia_temporale_alla_lunghezza_esatta(n, segnale):
+    """Passata di Argon sulla 0.21.0, rilievo R06. Fino a 2^22 campioni
+    l'inviluppo si calcola alla lunghezza esatta e coincide con
+    scipy.signal.hilbert anche su lunghezze dispari e prime. La 0.21.0 usava
+    sempre la lunghezza veloce con zeri in coda, e si scostava di 3,5e-2
+    sull'impulso isolato e di 1,4e-3 sulla rampa con l'energia ai bordi."""
+    from scipy.signal import hilbert
+    from scripts.ecoacoustic import _entropia_temporale_hilbert
+    if segnale == "impulso":
+        y = np.zeros(n)
+        y[n // 3] = 1.0
+    else:
+        y = np.linspace(1.0, -1.0, n) + 0.1 * np.random.default_rng(1).standard_normal(n)
+    rif = _entropia_riferimento(np.abs(hilbert(y)))
+    assert _entropia_temporale_hilbert(y) == pytest.approx(rif, abs=1e-9)
+
 
 def test_motore_maad_indipendente_dal_guadagno():
     """Rilievo R09 di Argon. La guardia del motore maad sulla somma della PSD

@@ -36,11 +36,14 @@ def compute_aci(
     tutti i frame del blocco, come Pieretti 2011, `acoustic_complexity_index`
     di scikit-maad e `acoustic_complexity` di soundecology; fino alla 0.20.0
     escludeva l'ultimo, e su un bin muto in tutto il blocco tranne l'ultimo
-    frame il rapporto esplodeva (silenzio digitale, dissolvenze). Si sommano i
-    soli blocchi interi, come soundecology, perché un blocco finale di due o
-    tre frame pesava quanto un blocco intero; un file più corto di un blocco
-    fa un blocco unico con tutti i frame. Ogni blocco vale al massimo due per
-    bin, perché |a - b| <= a + b.
+    frame il rapporto esplodeva (silenzio digitale, dissolvenze). I blocchi
+    durano `j_seconds`; l'ultimo blocco parziale conta da solo se dura almeno
+    metà blocco, altrimenti si unisce al precedente (decisione dell'08/12/2026,
+    al posto dei soli blocchi interi di soundecology, che su un file di 8 s
+    lasciavano fuori gli ultimi 3 s). Così tutto l'audio entra nel calcolo e
+    nessun blocco resta di due o tre frame, che pesavano quanto un blocco
+    intero. Un file più corto di un blocco fa un blocco unico. Ogni blocco
+    vale al massimo due per bin, perché |a - b| <= a + b.
     """
     import librosa
     hop = n_fft // 2
@@ -56,10 +59,15 @@ def compute_aci(
         return 0.0
     frames_per_j = max(int(j_seconds * sr / hop), 2)
     n_blocks = n_frames // frames_per_j
+    resto = n_frames - n_blocks * frames_per_j
     if n_blocks == 0:
         bounds = [(0, n_frames)]
     else:
         bounds = [(k * frames_per_j, (k + 1) * frames_per_j) for k in range(n_blocks)]
+        if 2 * resto >= frames_per_j:
+            bounds.append((n_blocks * frames_per_j, n_frames))
+        elif resto:
+            bounds[-1] = (bounds[-1][0], n_frames)
     aci_total = 0.0
     for start, end in bounds:
         block = Sb[:, start:end]

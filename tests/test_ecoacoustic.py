@@ -111,16 +111,20 @@ def test_aci_un_blocco_coincide_con_scikit_maad():
     assert compute_aci(y, SR, j_seconds=60.0) == pytest.approx(ref, rel=1e-4)
 
 
-def test_aci_somma_i_soli_blocchi_interi():
-    """Come soundecology: 10 s di rumore fanno due blocchi interi da 5 s e
-    due frame avanzati, che restano fuori. La 0.20.0 sommava anche il blocco
-    di due frame."""
+@pytest.mark.parametrize("secondi, blocchi", [(10, [(0, 107), (107, 216)]),
+                                              (8, [(0, 107), (107, 173)])])
+def test_aci_blocco_finale_corto_unito_al_precedente(secondi, blocchi):
+    """Decisione dell'08/12/2026: blocchi da 5 s (107 frame); l'ultimo blocco
+    parziale conta da solo se dura almeno metà blocco, altrimenti si unisce al
+    precedente. 10 s di rumore fanno 216 frame, due avanzati che si uniscono
+    al secondo blocco; 8 s fanno 173 frame, un resto di 66 che resta un
+    blocco a sé. Ogni blocco coincide con scikit-maad. La 0.20.0 sommava un
+    blocco di due frame a sé (1100,30 su 10 s)."""
     from maad.features import acoustic_complexity_index
-    y = _rumore(10)
+    y = _rumore(secondi)
     Sb = _magnitudini_banda(y, SR)
-    fpj = int(5.0 * SR / 1024)
-    ref = sum(float(acoustic_complexity_index(Sb[:, k * fpj:(k + 1) * fpj])[2])
-              for k in range(Sb.shape[1] // fpj))
+    assert Sb.shape[1] == blocchi[-1][1]
+    ref = sum(float(acoustic_complexity_index(Sb[:, a:b])[2]) for a, b in blocchi)
     assert compute_aci(y, SR) == pytest.approx(ref, rel=1e-4)
 
 

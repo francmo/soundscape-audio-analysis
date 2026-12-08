@@ -4,7 +4,7 @@ from tests.conftest import FIXTURES_DIR, ensure_fixtures
 from scripts.io_loader import load_audio_mono
 from scripts.spectral import (
     spectral_summary, compute_stft_mean, compute_bands, onset_analysis,
-    compute_bands_schafer_alert, compute_timbre,
+    compute_bands_schafer_alert, compute_timbre, top_peaks,
 )
 
 
@@ -166,3 +166,29 @@ def test_bande_comprendono_il_bin_di_nyquist(sr, banda):
     bands = compute_bands(spec, freqs, sr)
     assert bands[banda]["energy_pct"] > 99
     assert sum(b["energy_pct"] for b in bands.values()) <= 100.01
+
+
+
+def test_top_peaks_oltre_i_primi_50_bin():
+    """Rilievo A8: top_peaks scorre tutti i bin in ordine di magnitudine. Con
+    un picco largo 80 bin (40 Hz, dentro la deduplicazione di 50 Hz) i 50 bin
+    più forti stanno tutti lì; la 0.20.0 guardava solo quelli e restituiva un
+    picco, lasciando fuori i quattro picchi stretti."""
+    freqs = np.arange(4000) * 0.5
+    spectrum = np.full(freqs.size, 1e-3)
+    spectrum[(freqs >= 300) & (freqs < 340)] = 10.0
+    for f0 in (600, 900, 1200, 1500):
+        spectrum[int(f0 / 0.5)] = 1.0
+    peaks = top_peaks(spectrum, freqs, k=5)
+    assert len(peaks) == 5
+    assert sorted(round(p["freq_hz"], -2) for p in peaks)[1:] == [600, 900, 1200, 1500]
+
+
+def test_bands_alert_scatta_oltre_la_soglia():
+    """Rilievo A9: l'allarme scatta oltre la soglia, come dicono docstring e
+    config («supera la soglia»). Con Sub-bass più Bass a 60,00 esatti resta
+    spento; la 0.20.0 lo accendeva già alla soglia."""
+    bands = {"Sub-bass": {"energy_pct": 30.0}, "Bass": {"energy_pct": 30.0}}
+    assert compute_bands_schafer_alert(bands) is None
+    bands["Bass"]["energy_pct"] = 30.01
+    assert compute_bands_schafer_alert(bands) is not None

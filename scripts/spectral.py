@@ -117,9 +117,14 @@ def compute_timbre(y: np.ndarray, sr: int) -> dict:
 
 
 def top_peaks(spectrum: np.ndarray, freqs: np.ndarray, k: int = 5, dedup_hz: float = 50.0) -> list[dict]:
-    """Trova le k frequenze con magnitudine più alta, con dedup entro dedup_hz."""
+    """Trova le k frequenze con magnitudine più alta, con dedup entro dedup_hz.
+
+    v0.21.0 (rilievo A8 della prova pilota): scorre tutti i bin in ordine di
+    magnitudine; la 0.20.0 guardava solo i 50 più forti, e con un picco
+    largo più di 50 bin la deduplicazione lasciava un solo picco su k.
+    """
     smooth = np.convolve(spectrum, np.ones(5) / 5, mode="same")
-    idx_sorted = np.argsort(smooth)[-50:][::-1]
+    idx_sorted = np.argsort(smooth)[::-1]
     seen: list[float] = []
     out: list[dict] = []
     for i in idx_sorted:
@@ -180,15 +185,17 @@ def compute_bands_schafer_alert(bands: dict,
     Sub-bass 41.48% + Bass 40.66% = 82.14%, su soundscape urbano dominato da
     voci dove il contenuto basso non e' percettivamente significativo.
 
-    Ritorna None se sotto soglia. Soglia configurabile via
-    config.BANDS_SCHAFER_ALERT_LOW_SUM_PCT.
+    Ritorna None fino alla soglia compresa. Soglia configurabile via
+    config.BANDS_SCHAFER_ALERT_LOW_SUM_PCT. v0.21.0 (rilievo A9 della prova
+    pilota): l'allarme scatta oltre la soglia, come dice questo docstring;
+    la 0.20.0 lo accendeva già alla soglia esatta.
     """
     if threshold_pct is None:
         threshold_pct = config.BANDS_SCHAFER_ALERT_LOW_SUM_PCT
     sub_bass = ((bands.get("Sub-bass") or {}).get("energy_pct") or 0.0)
     bass = ((bands.get("Bass") or {}).get("energy_pct") or 0.0)
     low_sum = float(sub_bass) + float(bass)
-    if low_sum < threshold_pct:
+    if low_sum <= threshold_pct:
         return None
     return {
         "level": "warning",
@@ -207,8 +214,10 @@ def compute_bands_schafer_alert(bands: dict,
 def spectral_summary(y: np.ndarray, sr: int, duration_s: float,
                      spectrum: np.ndarray | None = None,
                      freqs: np.ndarray | None = None) -> dict:
-    """Orchestrazione: ritorna bande + timbre + peaks + onset + hifi_lofi
-    + bands_alert (v0.13.0).
+    """Orchestrazione: ritorna bande + timbre + peaks + onset + bands_alert
+    (v0.13.0). La valutazione hifi_lofi la aggiunge il chiamante
+    (`cli._analyze_single`), perché usa la dinamica dei livelli (rilievo R26
+    della prova pilota).
 
     v0.19.2 (A4c addendum performance): accetta `spectrum`/`freqs` già
     calcolati (dal chiamante che li riusa anche per i grafici), evitando

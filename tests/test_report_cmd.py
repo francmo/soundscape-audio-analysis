@@ -34,8 +34,11 @@ def test_summary_cache_valid_true(tmp_path):
     audio = tmp_path / "file.wav"
     audio.write_bytes(b"x")
     summary = tmp_path / "file_summary.json"
-    # v0.19.3: la cache richiede anche la versione compatibile (major.minor)
-    summary.write_text(json.dumps({"version": skill_version()}))
+    # v0.19.3: la cache richiede anche la versione compatibile (major.minor);
+    # v0.21.1: e la stessa revisione del calcolo.
+    from scripts import config
+    summary.write_text(json.dumps({"version": skill_version(),
+                                   "calc_revision": config.REVISIONE_CALCOLO}))
     # Summary è appena scritto quindi è più recente del wav
     import time
     time.sleep(0.01)
@@ -57,13 +60,17 @@ def test_summary_cache_invalid_on_version_mismatch(tmp_path):
 
 
 def test_summary_cache_valid_same_minor_different_patch(tmp_path):
-    """Le patch della stessa minor sono a parità numerica: cache valida."""
+    """Una patch della stessa minor con la stessa revisione del calcolo ha
+    gli stessi valori, quindi la cache resta valida (dalla v0.21.1 conta la
+    revisione del calcolo, non la sola minor)."""
+    from scripts import config
     from scripts.version import skill_version
     audio = tmp_path / "file.wav"
     audio.write_bytes(b"x")
     summary = tmp_path / "file_summary.json"
     minor = skill_version().rsplit(".", 1)[0]
-    summary.write_text(json.dumps({"version": f"{minor}.0"}))
+    summary.write_text(json.dumps({"version": f"{minor}.99",
+                                   "calc_revision": config.REVISIONE_CALCOLO}))
     import time, os
     time.sleep(0.01)
     os.utime(summary, None)
@@ -178,3 +185,71 @@ def test_merge_markdown_into_pdf(tmp_path):
     run_meta = json.loads((out_dir / "corpus_run_metadata.json").read_text())
     assert run_meta["synth_fallback"] is False
     assert run_meta["synth_md_path"] == str(md_path)
+
+
+# =====================================================================
+# v0.21.1, revisione di Astra sulla 0.21.1 (lotto W0211). Ogni prova di
+# questa sezione cade sulla 0.21.0 e passa sulla 0.21.1.
+# =====================================================================
+
+def _summary_recente(tmp_path, contenuto: dict):
+    import os
+    import time
+    audio = tmp_path / "file.wav"
+    audio.write_bytes(b"x")
+    summary = tmp_path / "file_summary.json"
+    summary.write_text(json.dumps(contenuto))
+    time.sleep(0.01)
+    os.utime(summary, None)
+    return audio, summary
+
+
+def test_cache_invalida_su_un_summary_della_0210(tmp_path):
+    """Rilievo N01 di Astra. La 0.21.1 cambia valori nei casi limite e ha la
+    stessa minor della 0.21.0, quindi la regola sulla sola minor riusava i
+    summary della 0.21.0 nei report nuovi."""
+    audio, summary = _summary_recente(tmp_path, {"version": "0.21.0"})
+    assert not rc._summary_cache_valid(audio, summary)
+
+
+def test_cache_invalida_con_un_altro_motore(tmp_path):
+    """Rilievo N02 di Astra. Il report analizza col motore predefinito; un
+    summary fatto con l'altro motore portava un'altra scala del BI nello
+    stesso report."""
+    from scripts import config
+    from scripts.version import skill_version
+    altro = "maad" if config.ECO_BACKEND != "maad" else "legacy"
+    audio, summary = _summary_recente(tmp_path, {
+        "version": skill_version(), "calc_revision": config.REVISIONE_CALCOLO,
+        "ecoacoustic": {"backend_used": altro}})
+    assert not rc._summary_cache_valid(audio, summary)
+
+
+def test_radar_di_corpus_con_scale_del_bi_diverse(tmp_path, monkeypatch):
+    """Rilievo N02 di Astra. Il radar del report di corpus normalizzava
+    insieme BI di scale diverse; ora l'asse resta a metà raggio e lo dice."""
+    from matplotlib.projections.polar import PolarAxes
+    etichette, tracciati = [], []
+    orig_etichette, orig_plot = PolarAxes.set_xticklabels, PolarAxes.plot
+
+    def cattura_etichette(self, labels, *a, **k):
+        etichette.extend(labels)
+        return orig_etichette(self, labels, *a, **k)
+
+    def cattura_plot(self, *a, **k):
+        tracciati.append(list(a[1]))
+        return orig_plot(self, *a, **k)
+
+    monkeypatch.setattr(PolarAxes, "set_xticklabels", cattura_etichette)
+    monkeypatch.setattr(PolarAxes, "plot", cattura_plot)
+    summaries = [
+        {"metadata": {"filename": "a.wav"}, "ecoacoustic": {"aci": 600.0, "bi": 22.98, "bi_unit": "dB·kHz",
+                                                             "ndsi": {"ndsi": 0.2}, "h_entropy": {"h_total": 0.9}}},
+        {"metadata": {"filename": "b.wav"}, "ecoacoustic": {"aci": 500.0, "bi": 111.62,
+                                                             "bi_unit": "scikit-maad, soundecology",
+                                                             "ndsi": {"ndsi": 0.5}, "h_entropy": {"h_total": 0.8}}},
+    ]
+    cp.plot_ecoacoustic_radar(cp.extract_entries(summaries), tmp_path / "radar.png")
+    assert etichette[3] == "BI n.d. (scale diverse)"
+    assert [v[3] for v in tracciati] == [0.5, 0.5]
+

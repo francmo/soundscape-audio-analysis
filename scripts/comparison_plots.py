@@ -106,6 +106,7 @@ class CorpusEntry:
     clap_top_global: list[dict]
     clap_embeddings_b64: str
     clap_embeddings_shape: list
+    bi_unit: str | None = None
 
 
 def extract_entries(summaries: list[dict]) -> list[CorpusEntry]:
@@ -129,6 +130,7 @@ def extract_entries(summaries: list[dict]) -> list[CorpusEntry]:
             clap_top_global=clap.get("top_global", []) if clap.get("enabled") else [],
             clap_embeddings_b64=clap.get("embeddings_audio_b64", "") if clap.get("enabled") else "",
             clap_embeddings_shape=clap.get("embeddings_shape", []) if clap.get("enabled") else [],
+            bi_unit=eco.get("bi_unit"),
         ))
     return entries
 
@@ -278,7 +280,15 @@ def plot_ecoacoustic_radar(entries: list[CorpusEntry], out_path: Path) -> Path:
     ndsi_shifted = [(e.ndsi + 1) / 2 if e.ndsi is not None else 0.5 for e in entries]  # da [-1,1] a [0,1]
     ndsi_norm = norm_column(ndsi_shifted)
     h_norm = norm_column([e.h_total for e in entries])
-    bi_norm = norm_column([e.bi for e in entries])
+    # v0.21.1 (revisione di Astra sulla 0.21.1, rilievo N02). Su un corpus
+    # che mescola scale del BI (somma sui bin della 0.20, dB·kHz del motore
+    # legacy, scala di scikit-maad) la normalizzazione min-max metteva agli
+    # estremi grandezze diverse; l'asse resta a metà raggio e lo dichiara.
+    if len({e.bi_unit or "" for e in entries}) > 1:
+        bi_norm = [0.5] * len(entries)
+        names = ["ACI", "NDSI+1", "H", "BI n.d. (scale diverse)"]
+    else:
+        bi_norm = norm_column([e.bi for e in entries])
 
     matrix = np.array([acis, ndsi_norm, h_norm, bi_norm])  # (K, N)
     K = len(names)

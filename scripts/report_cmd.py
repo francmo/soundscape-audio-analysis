@@ -57,8 +57,14 @@ def _summary_cache_valid(audio_path: Path, summary_path: Path) -> bool:
 
     v0.19.3 (C6 addendum performance): il solo confronto di mtime riusava in
     silenzio summary di versioni precedenti dentro report nuovi. Il check di
-    versione confronta major.minor (le patch della stessa minor sono a
-    parità numerica dichiarata, quindi la cache resta valida).
+    versione confronta major.minor.
+
+    v0.21.1 (revisione di Astra sulla 0.21.1, rilievi N01 e N02). Oltre alla
+    minor devono coincidere la revisione del calcolo (`calc_revision`, che
+    nei summary precedenti alla 0.21.1 vale la loro versione) e il motore
+    ecoacustico, perché la 0.21.1 cambia valori nei casi limite e il report
+    analizza col motore predefinito; un summary fatto con l'altro motore
+    mescolava due scale del BI nello stesso report.
     """
     if not summary_path.exists():
         return False
@@ -75,6 +81,22 @@ def _summary_cache_valid(audio_path: Path, summary_path: Path) -> bool:
             click.echo(click.style(
                 f"  cache invalidata: summary v{summary_ver or '?'} "
                 f"contro skill v{current_ver}",
+                fg="yellow",
+            ))
+            return False
+        revisione = str(data.get("calc_revision") or summary_ver)
+        if revisione != config.REVISIONE_CALCOLO:
+            click.echo(click.style(
+                f"  cache invalidata: revisione del calcolo {revisione or '?'} "
+                f"contro {config.REVISIONE_CALCOLO}",
+                fg="yellow",
+            ))
+            return False
+        motore = (data.get("ecoacoustic") or {}).get("backend_used") or config.ECO_BACKEND
+        if motore != config.ECO_BACKEND:
+            click.echo(click.style(
+                f"  cache invalidata: motore ecoacustico {motore} "
+                f"contro {config.ECO_BACKEND}",
                 fg="yellow",
             ))
             return False

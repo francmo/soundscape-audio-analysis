@@ -45,11 +45,17 @@ def test_onset_density_label_sparse_vs_dense():
     o2 = onset_analysis(y2, sr2, d2)
     # I transient_dense devono avere density maggiore o uguale al pink
     assert o2["events_per_sec"] >= o1["events_per_sec"]
-    # v0.21.0 (rilievo R34 della prova pilota): la prova portava
+    # v0.21.0 (rilievo R34 della prova pilota). La prova portava
     # density_label nel nome e non lo leggeva.
+    # Revisione di Astra sulla 0.21.0, rilievo R25. La categoria si confronta
+    # col tasso non arrotondato, come lo classifica il produttore, e le due
+    # fixture devono cadere in categorie diverse (1,0 e 4,75 eventi al
+    # secondo, media e densa).
     from scripts.locale_it import categoria_densita
-    assert o1["density_label"] == categoria_densita(o1["events_per_sec"])
-    assert o2["density_label"] == categoria_densita(o2["events_per_sec"])
+    assert o2["events_per_sec"] > o1["events_per_sec"]
+    assert o1["density_label"] == categoria_densita(o1["events_count"] / d1)
+    assert o2["density_label"] == categoria_densita(o2["events_count"] / d2)
+    assert o1["density_label"] != o2["density_label"]
 
 
 # =====================================================================
@@ -112,7 +118,7 @@ def test_spectral_summary_includes_bands_alert_field():
     duration = len(y) / sr
     out = spectral_summary(y, sr, duration)
     assert "bands_schafer_alert" in out
-    # v0.21.0 (rilievo R35 della prova pilota): il docstring promette None
+    # v0.21.0 (rilievo R35 della prova pilota). Il docstring promette None
     # sotto soglia e la prova controllava solo la chiave.
     assert out["bands_schafer_alert"] is None
 
@@ -143,13 +149,13 @@ def test_timbre_spread_flux_discriminate_noise_vs_sine():
 
 
 # =====================================================================
-# v0.21.0: rilievi della prova pilota del 30/11/2026. Ogni prova di questa
+# v0.21.0, rilievi della prova pilota del 30/11/2026. Ogni prova di questa
 # sezione cade sulla 0.20.0 e passa sulla 0.21.0.
 # =====================================================================
 
 
 def test_bande_energia_dalla_potenza_media():
-    """Rilievi A5 e R19: l'energia di banda è la potenza media nel tempo. Un
+    """Rilievi A5 e R19. L'energia di banda è la potenza media nel tempo. Un
     tono continuo in Bass e un tono di ampiezza doppia presente un quarto del
     tempo in Mid hanno la stessa energia, quindi la stessa quota. La 0.20.0
     elevava al quadrato la media delle magnitudini e pesava il tono
@@ -167,7 +173,7 @@ def test_bande_energia_dalla_potenza_media():
 @pytest.mark.parametrize("sr, banda", [(22050, "Brilliance"), (8000, "High-mid"),
                                        (13600, "Brilliance")])
 def test_bande_comprendono_il_bin_di_nyquist(sr, banda):
-    """Rilievo A6: la banda che arriva a Nyquist contiene il bin a sr/2, e
+    """Rilievo A6. La banda che arriva a Nyquist contiene il bin a sr/2, e
     una sola banda lo contiene. Un segnale alternato (frequenza di Nyquist)
     sta tutto lì; la 0.20.0 lasciava fuori il bin."""
     y = (0.5 * (-1.0) ** np.arange(2 * sr)).astype(np.float32)
@@ -179,7 +185,7 @@ def test_bande_comprendono_il_bin_di_nyquist(sr, banda):
 
 
 def test_top_peaks_oltre_i_primi_50_bin():
-    """Rilievo A8: top_peaks scorre tutti i bin in ordine di magnitudine. Con
+    """Rilievo A8. Top_peaks scorre tutti i bin in ordine di magnitudine. Con
     un picco largo 80 bin (40 Hz, dentro la deduplicazione di 50 Hz) i 50 bin
     più forti stanno tutti lì; la 0.20.0 guardava solo quelli e restituiva un
     picco, lasciando fuori i quattro picchi stretti."""
@@ -194,7 +200,7 @@ def test_top_peaks_oltre_i_primi_50_bin():
 
 
 def test_bands_alert_scatta_oltre_la_soglia():
-    """Rilievo A9: l'allarme scatta oltre la soglia, come dicono docstring e
+    """Rilievo A9. L'allarme scatta oltre la soglia, come dicono docstring e
     config («supera la soglia»). Con Sub-bass più Bass a 60,00 esatti resta
     spento; la 0.20.0 lo accendeva già alla soglia."""
     bands = {"Sub-bass": {"energy_pct": 30.0}, "Bass": {"energy_pct": 30.0}}
@@ -205,7 +211,7 @@ def test_bands_alert_scatta_oltre_la_soglia():
 
 
 def test_bande_pesano_nyquist_come_meta_di_un_bin_interno():
-    """Revisione di Astra sulla 0.21.0, rilievo R01: nello spettro
+    """Revisione di Astra sulla 0.21.0, rilievo R01. Nello spettro
     monolaterale un bin interno porta anche la frequenza negativa, quindi il
     bin di Nyquist pesa la metà. Un seno a 1 kHz di ampiezza 1 (potenza 0,5)
     e un segnale alternato di ampiezza 0,5 (potenza 0,25) stanno nel
@@ -220,7 +226,7 @@ def test_bande_pesano_nyquist_come_meta_di_un_bin_interno():
 
 
 def test_spettro_medio_uguale_alla_radice_della_potenza_media():
-    """Revisione di Astra, rilievo N06: la somma a blocchi dei quadrati dà lo
+    """Revisione di Astra, rilievo N06. La somma a blocchi dei quadrati dà lo
     stesso spettro della formula diretta, senza la matrice temporanea."""
     import librosa
     sr = 22050
@@ -232,7 +238,7 @@ def test_spettro_medio_uguale_alla_radice_della_potenza_media():
 
 
 def test_top_peaks_vuoto_sul_silenzio():
-    """Revisione di Astra sulla 0.21.0, rilievo R03: sul silenzio la lista
+    """Revisione di Astra sulla 0.21.0, rilievo R03. Sul silenzio la lista
     dei picchi è vuota; la prima stesura restituiva cinque frequenze di
     magnitudine zero."""
     freqs = np.arange(2049) * (22050 / 4096)
@@ -240,7 +246,7 @@ def test_top_peaks_vuoto_sul_silenzio():
 
 
 def test_banda_dominante_non_determinata_sul_silenzio():
-    """Revisione di Astra, rilievo R17: con tutte le quote a zero la
+    """Revisione di Astra, rilievo R17. Con tutte le quote a zero la
     narrativa dice «non determinata», come la tabella dei canali dice n.d.;
     prima prendeva la prima banda, Sub-bass."""
     from scripts.narrative import _classify_bands_dominant
@@ -251,7 +257,7 @@ def test_banda_dominante_non_determinata_sul_silenzio():
 
 
 def test_spectral_summary_allarme_su_un_segnale_dominato_dalle_basse():
-    """Revisione di Astra, rilievo R26: oltre al caso negativo sul rumore
+    """Revisione di Astra, rilievo R26. Oltre al caso negativo sul rumore
     rosa, spectral_summary deve portare l'allarme su un segnale dominato
     dalle basse (seno a 40 Hz)."""
     sr = 22050

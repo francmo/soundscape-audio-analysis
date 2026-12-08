@@ -161,7 +161,7 @@ def run_tabulate(
     scritti["campioni"] = campioni_path
 
     if group_map is not None or group_by_parent:
-        # v0.21.0 (revisione di Astra, rilievo N05): la mediana si calcola
+        # v0.21.0 (revisione di Astra, rilievo N05). La mediana si calcola
         # dentro una serie di misura, stessa versione minore della skill e
         # stesso motore ecoacustico, perché fra la 0.20 e la 0.21 cambiano
         # ACI, H, BI (scala in dB·kHz), dinamica e bande. Un gruppo che mescola

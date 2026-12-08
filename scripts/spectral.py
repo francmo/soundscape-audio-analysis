@@ -14,7 +14,7 @@ def compute_stft_mean(y: np.ndarray, sr: int, n_fft: int = config.N_FFT_ANALYSIS
 
     Lo spettro medio è la radice della potenza media nel tempo per bin, così
     il suo quadrato è l'energia media e `compute_bands` somma energie vere.
-    v0.21.0 (rilievi A5 e R19 della prova pilota): fino alla 0.20.0 era la
+    v0.21.0 (rilievi A5 e R19 della prova pilota). Fino alla 0.20.0 era la
     media delle magnitudini, e il suo quadrato sottopesava gli eventi
     intermittenti rispetto ai suoni continui (un tono presente un quarto del
     tempo contava un quarto della sua energia). La stessa definizione serve
@@ -49,7 +49,7 @@ def compute_bands(spectrum: np.ndarray, freqs: np.ndarray, sr: int) -> dict:
     Bande chiuse a sinistra e aperte a destra; la banda che arriva a Nyquist
     comprende anche il bin a sr/2 (v0.21.0, rilievo A6 della prova pilota:
     a 22050 Hz il bin a 11025 Hz restava fuori da ogni banda), riconosciuto
-    come ultimo bin dello spettro (revisione di Astra, rilievo R02: a 13600 Hz
+    come ultimo bin dello spettro (revisione di Astra, rilievo R02, a 13600 Hz
     librosa lo calcola come 6800,000000000001). Lo spettro è monolaterale,
     quindi un bin interno porta anche l'energia della frequenza negativa e
     il bin di DC e quello di Nyquist pesano la metà (rilievo R01).
@@ -137,7 +137,7 @@ def compute_timbre(y: np.ndarray, sr: int) -> dict:
 def top_peaks(spectrum: np.ndarray, freqs: np.ndarray, k: int = 5, dedup_hz: float = 50.0) -> list[dict]:
     """Trova le k frequenze con magnitudine più alta, con dedup entro dedup_hz.
 
-    v0.21.0 (rilievo A8 della prova pilota): scorre tutti i bin in ordine di
+    v0.21.0 (rilievo A8 della prova pilota). Scorre tutti i bin in ordine di
     magnitudine; la 0.20.0 guardava solo i 50 più forti, e con un picco
     largo più di 50 bin la deduplicazione lasciava un solo picco su k.
     """
@@ -147,7 +147,7 @@ def top_peaks(spectrum: np.ndarray, freqs: np.ndarray, k: int = 5, dedup_hz: flo
     out: list[dict] = []
     for i in idx_sorted:
         if not smooth[i] > 0:
-            # v0.21.0 (revisione di Astra, rilievo R03): sul silenzio, o
+            # v0.21.0 (revisione di Astra, rilievo R03). Sul silenzio, o
             # finiti i bin con energia, nessun picco di magnitudine zero.
             break
         f = float(freqs[i])
@@ -209,7 +209,7 @@ def compute_bands_schafer_alert(bands: dict,
 
     Ritorna None fino alla soglia compresa. Soglia configurabile via
     config.BANDS_SCHAFER_ALERT_LOW_SUM_PCT. v0.21.0 (rilievo A9 della prova
-    pilota): l'allarme scatta oltre la soglia, come dice questo docstring;
+    pilota). L'allarme scatta oltre la soglia, come dice questo docstring;
     la 0.20.0 lo accendeva già alla soglia esatta.
     """
     if threshold_pct is None:
@@ -236,7 +236,7 @@ def compute_bands_schafer_alert(bands: dict,
 def spectral_summary(y: np.ndarray, sr: int, duration_s: float,
                      spectrum: np.ndarray | None = None,
                      freqs: np.ndarray | None = None) -> dict:
-    """Orchestrazione: ritorna bande + timbre + peaks + onset + bands_alert
+    """Orchestrazione: ritorna bande + timbre + peaks + onset + bands_schafer_alert
     (v0.13.0). La valutazione hifi_lofi la aggiunge il chiamante
     (`cli._analyze_single`), perché usa la dinamica dei livelli (rilievo R26
     della prova pilota).

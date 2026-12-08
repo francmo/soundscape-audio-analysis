@@ -966,7 +966,7 @@ def _eco_radar_commentary(eco: dict) -> str:
         parts.append(f"entropia bassa ({h_total:.2f}) indica paesaggio concentrato")
     else:
         parts.append(f"entropia media ({h_total:.2f})")
-    # v0.21.0: per il BI in dB·kHz la soglia di prima (20000 sulla somma dei
+    # v0.21.0, per il BI in dB·kHz la soglia di prima (20000 sulla somma dei
     # bin) si moltiplica per la larghezza del bin in kHz (circa 215,3); i
     # summary precedenti e il motore maad tengono la soglia di prima.
     soglia_bi = config.BI_ELEVATO_SOMMA * (
@@ -1642,7 +1642,7 @@ def _corpus_metadata_table(
         if not bands:
             return "?"
         dom = max(bands.items(), key=lambda kv: kv[1].get("energy_pct", 0))
-        # v0.21.0 (revisione di Astra, rilievo R17): sul silenzio tutte le
+        # v0.21.0 (revisione di Astra, rilievo R17). Sul silenzio tutte le
         # quote valgono zero, «n.d.» come nella tabella dei canali.
         return dom[0] if (dom[1].get("energy_pct") or 0) > 0 else "n.d."
 

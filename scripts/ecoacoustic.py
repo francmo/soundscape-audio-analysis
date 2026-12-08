@@ -32,7 +32,7 @@ def compute_aci(
     indicano complessità spettro-temporale (es. canti di uccelli), valori
     bassi rumore costante.
 
-    v0.21.0 (rilievi A12 e R10 della prova pilota): il denominatore comprende
+    v0.21.0 (rilievi A12 e R10 della prova pilota). Il denominatore comprende
     tutti i frame del blocco, come Pieretti 2011, `acoustic_complexity_index`
     di scikit-maad e `acoustic_complexity` di soundecology; fino alla 0.20.0
     escludeva l'ultimo, e su un bin muto in tutto il blocco tranne l'ultimo
@@ -209,7 +209,7 @@ def ndsi_water_caveat(ndsi_result: dict, classifier: dict | None) -> dict:
     return out
 
 
-# Fette della somma dell'entropia temporale (v0.21.0): l'inviluppo si legge a
+# Fette della somma dell'entropia temporale (v0.21.0). L'inviluppo si legge a
 # pezzi di 2^22 campioni, così la somma in doppia precisione non crea copie
 # grandi quanto il file.
 ENTROPIA_FETTA = 1 << 22
@@ -316,13 +316,13 @@ def compute_bioacoustic_index(
     Area sotto lo spettro medio in dB nella banda biofonica (2-8 kHz), sopra
     il minimo della banda stessa, in dB·kHz.
 
-    v0.21.0 (rilievo R22 della prova pilota): la somma sui bin è pesata per
+    v0.21.0 (rilievo R22 della prova pilota). La somma sui bin è pesata per
     la larghezza del bin in kHz, così l'area resta la stessa al variare
     della finestra; fino alla 0.20.0 era la somma semplice, che raddoppiava
     col raddoppio della finestra. Con la pipeline a 22050 Hz e finestra 2048
     il valore nuovo è il vecchio diviso 92,9 (bin di 10,77 Hz), con lo
     stesso ordinamento fra i file. Le implementazioni di riferimento
-    divergono: soundecology divide la somma per la larghezza del bin,
+    divergono, soundecology divide la somma per la larghezza del bin e
     scikit-maad nella sua versione la moltiplica.
     """
     import librosa
@@ -354,7 +354,7 @@ def compute_adi_aei(
     applica alle frazioni l'entropia di Shannon (ADI) e l'indice di Gini
     (AEI).
 
-    v0.21.0 (rilievi R20, A18, R21 e A19 della prova pilota): le frazioni
+    v0.21.0 (rilievi R20, A18, R21 e A19 della prova pilota). Le frazioni
     contano le celle tempo-frequenza, come Villanueva-Rivera 2011,
     soundecology (`acoustic_diversity`) e scikit-maad; fino alla 0.20.0
     contavano i bin dello spettro medio, che perde l'occupazione nel tempo e

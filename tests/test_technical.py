@@ -55,7 +55,7 @@ def test_lufs_smoke():
 
 
 def test_rumore_di_fondo_senza_frame_riempiti():
-    """Rilievo R25 della prova pilota: i frame RMS coprono solo il segnale.
+    """Rilievo R25 della prova pilota. I frame RMS coprono solo il segnale.
     Su un seno stazionario di ampiezza 0,5 il rumore di fondo (P5 dei frame)
     è il livello RMS vero, 20 log10(0,5 / radice di 2) = -9,03 dB, e la
     dinamica è nulla, anche con un file più corto di un frame. La 0.20.0
@@ -72,7 +72,7 @@ def test_rumore_di_fondo_senza_frame_riempiti():
 
 
 def test_rumore_di_fondo_vede_la_coda_dopo_l_ultimo_frame():
-    """Revisione di Astra sulla 0.21.0, rilievo R14: con i soli frame interi
+    """Revisione di Astra sulla 0.21.0, rilievo R14. Con i soli frame interi
     (center=False) la coda dopo l'ultimo frame restava fuori. Su 5000
     campioni, 4096 a zero e gli ultimi 904 a 1, la prima stesura vedeva un
     solo frame muto (dinamica 0 dB); la finestra finale ancorata alla fine

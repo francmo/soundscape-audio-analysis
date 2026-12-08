@@ -15,7 +15,7 @@ def analyze_channels(channels: list[np.ndarray], sr: int, layout: str) -> list[d
     """Esegue analisi tecnica + spettrale (leggera) su ciascun canale.
 
     Un canale muto ha banda dominante None (v0.21.0, rilievo R28 della prova
-    pilota: la 0.20.0 prendeva la prima banda a parità di zeri, Sub-bass).
+    pilota, la 0.20.0 prendeva la prima banda a parità di zeri, Sub-bass).
     """
     results: list[dict] = []
     for idx, ch in enumerate(channels):
@@ -41,10 +41,11 @@ def analyze_channels(channels: list[np.ndarray], sr: int, layout: str) -> list[d
 
 
 def compare_channels(results: list[dict]) -> dict:
-    """Differenze rilevanti tra canali: canale più forte e più debole, scarto
-    di RMS e di centroide, RMS medio per gruppo di diffusori.
+    """Differenze rilevanti tra canali, cioè canale più forte e più debole, scarto
+    di RMS e di centroide, media dei livelli RMS in dBFS per gruppo di
+    diffusori.
 
-    v0.21.0 (rilievo R27 della prova pilota): il docstring della 0.20.0
+    v0.21.0 (rilievo R27 della prova pilota). Il docstring della 0.20.0
     citava una correlazione fra L e R, che la funzione non ha mai calcolato.
     """
     active = [r for r in results if not r.get("empty")]

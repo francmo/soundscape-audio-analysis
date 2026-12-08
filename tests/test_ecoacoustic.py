@@ -24,7 +24,7 @@ def test_summary_pink():
 def test_aci_sine_vs_transient():
     """Transient dense deve avere ACI più alto di un seno puro.
 
-    v0.21.0 (rilievo A25 della prova pilota): la fixture sine_50hz ha il seno
+    v0.21.0 (rilievo A25 della prova pilota). La fixture sine_50hz ha il seno
     fuori dalla banda dell'ACI e rumore rosa, quindi la prova confrontava due
     rumori. Il seno è ora sintetico a 4 kHz e l'ACI si misura nella banda
     3,9-4,1 kHz attorno al tono. Su tutta la banda 2-8 kHz, come proponeva il
@@ -61,8 +61,8 @@ def test_ndsi_caveat_fires_on_water_dominant_band():
 
 
 def test_ndsi_caveat_absent_on_real_biophony():
-    """Guardia: con biofonia animale reale (Bird) più forte dell'acqua, niente
-    caveat. v0.21.0 (rilievo R32 della prova pilota): Water a 0,02 stava già
+    """Guardia, con biofonia animale reale (Bird) più forte dell'acqua, niente
+    caveat. v0.21.0 (rilievo R32 della prova pilota). Water a 0,02 stava già
     sotto la soglia dell'acqua (0,10) e la prova non esercitava il confronto
     fra acqua e biofonia; a 0,20 la soglia è superata e decide il confronto."""
     nd = {"ndsi": 0.6}
@@ -81,7 +81,7 @@ def test_ndsi_caveat_absent_on_low_ndsi():
 
 
 # =====================================================================
-# v0.21.0: rilievi della prova pilota del 30/11/2026. Ogni prova di questa
+# v0.21.0, rilievi della prova pilota del 30/11/2026. Ogni prova di questa
 # sezione cade sulla 0.20.0 e passa sulla 0.21.0.
 # =====================================================================
 
@@ -101,7 +101,7 @@ def _magnitudini_banda(y, sr, lo=2000, hi=8000, n_fft=2048):
 
 
 def test_aci_un_blocco_coincide_con_scikit_maad():
-    """Rilievi A12 e R10: su un blocco solo l'ACI coincide con
+    """Rilievi A12 e R10. Su un blocco solo l'ACI coincide con
     acoustic_complexity_index di scikit-maad sulla stessa matrice di
     magnitudini, che divide per la somma di tutti i frame (Pieretti 2011).
     La 0.20.0 escludeva l'ultimo frame dal denominatore."""
@@ -114,7 +114,7 @@ def test_aci_un_blocco_coincide_con_scikit_maad():
 @pytest.mark.parametrize("secondi, blocchi", [(10, [(0, 107), (107, 216)]),
                                               (8, [(0, 107), (107, 173)])])
 def test_aci_blocco_finale_corto_unito_al_precedente(secondi, blocchi):
-    """Decisione dell'08/12/2026: blocchi da 5 s (107 frame); l'ultimo blocco
+    """Decisione dell'08/12/2026, blocchi da 5 s (107 frame); l'ultimo blocco
     parziale conta da solo se dura almeno metà blocco, altrimenti si unisce al
     precedente. 10 s di rumore fanno 216 frame, due avanzati che si uniscono
     al secondo blocco; 8 s fanno 173 frame, un resto di 66 che resta un
@@ -141,7 +141,7 @@ def test_aci_entro_il_limite_teorico_sul_silenzio_digitale():
 
 
 def test_aci_indipendente_dal_guadagno():
-    """Revisione di Astra sulla 0.21.0, rilievo R05: senza epsilon nel
+    """Revisione di Astra sulla 0.21.0, rilievo R05. Senza epsilon nel
     denominatore l'ACI di un segnale e della sua copia attenuata di 260 dB
     coincidono; con l'epsilon 1e-12 la copia attenuata scendeva."""
     y = _rumore(10)
@@ -150,7 +150,7 @@ def test_aci_indipendente_dal_guadagno():
 
 @pytest.mark.parametrize("backend", ["legacy", "maad"])
 def test_adi_aei_indipendenti_dal_guadagno(backend):
-    """Revisione di Astra, rilievo R08: ADI e AEI usano una soglia relativa,
+    """Revisione di Astra, rilievo R08. ADI e AEI usano una soglia relativa,
     quindi una registrazione e la sua copia attenuata danno gli stessi valori.
     La guardia del motore maad sulla somma della PSD sotto 1e-12 azzerava
     la copia attenuata."""
@@ -163,7 +163,7 @@ def test_adi_aei_indipendenti_dal_guadagno(backend):
 
 
 def test_entropia_temporale_dall_inviluppo_di_hilbert():
-    """Rilievi A15 e R13: l'entropia temporale usa l'inviluppo di Hilbert,
+    """Rilievi A15 e R13. L'entropia temporale usa l'inviluppo di Hilbert,
     come dichiara il docstring e come seewave::H di Sueur. Un seno
     stazionario ha inviluppo costante, quindi entropia temporale 1; la 0.20.0
     usava |y|, che segue le oscillazioni della portante."""
@@ -180,7 +180,7 @@ def _entropia_riferimento(env: np.ndarray) -> float:
 
 @pytest.mark.parametrize("segnale", ["impulso", "rumore_modulato"])
 def test_entropia_temporale_sul_segnale_intero(segnale):
-    """Revisione di Astra sulla 0.21.0, rilievo R06: l'inviluppo si calcola
+    """Revisione di Astra sulla 0.21.0, rilievo R06. L'inviluppo si calcola
     sull'intero segnale e coincide con scipy.signal.hilbert. Su un impulso
     isolato in 2^21 campioni il calcolo a blocchi della prima stesura dava
     0,5439 contro 0,5695, perché tagliava le code del segnale analitico."""
@@ -198,14 +198,14 @@ def test_entropia_temporale_sul_segnale_intero(segnale):
 
 
 def test_entropia_finita_su_un_campione():
-    """Rilievo A17: con un solo campione la normalizzazione divideva per
+    """Rilievo A17. Con un solo campione la normalizzazione divideva per
     log2(1) = 0 e dava NaN."""
     h = compute_entropy_h(np.array([0.3], dtype=np.float32), SR)
     assert all(np.isfinite(v) for v in h.values())
 
 
 def test_adi_conta_le_celle_tempo_frequenza():
-    """Rilievo R20: ADI e AEI contano, per banda, le celle tempo-frequenza
+    """Rilievo R20. ADI e AEI contano, per banda, le celle tempo-frequenza
     sopra soglia (Villanueva-Rivera 2011, soundecology), e coincidono con
     acoustic_diversity_index e acoustic_eveness_index di scikit-maad sulla
     stessa matrice di magnitudini. Segnale con due toni centrati su un bin, a
@@ -237,7 +237,7 @@ def test_adi_conta_le_celle_tempo_frequenza():
 
 @pytest.mark.parametrize("backend", ["legacy", "maad"])
 def test_adi_aei_nulli_sul_silenzio_digitale(backend):
-    """Rilievi A18 e R21: sul silenzio digitale nessuna banda è occupata,
+    """Rilievi A18 e R21. Sul silenzio digitale nessuna banda è occupata,
     quindi ADI e AEI valgono 0. La 0.20.0 normalizzava sul massimo, zero, e
     dava il massimo di ADI (ln 10) in tutti e due i motori."""
     zeri = np.zeros(2 * SR, dtype=np.float32)
@@ -247,7 +247,7 @@ def test_adi_aei_nulli_sul_silenzio_digitale(backend):
 
 
 def test_adi_solo_bande_intere_fino_a_max_freq():
-    """Rilievo A19: con max_freq 2500 le bande intere da 1000 Hz sono due,
+    """Rilievo A19. Con max_freq 2500 le bande intere da 1000 Hz sono due,
     come in soundecology e nel motore maad. La 0.20.0 ne aggiungeva una
     terza fino a 3000 Hz, oltre max_freq."""
     from scripts.ecoacoustic import compute_adi_aei
@@ -255,7 +255,7 @@ def test_adi_solo_bande_intere_fino_a_max_freq():
 
 
 def test_bi_area_indipendente_dalla_finestra():
-    """Rilievo R22: BI è un'area in dB·kHz, quindi resta la stessa con la
+    """Rilievo R22. BI è un'area in dB·kHz, quindi resta la stessa con la
     finestra di 2048 e di 4096 campioni su un rumore colorato lungo (pendenza
     di 20 dB fra 2 e 8 kHz). La 0.20.0 sommava i bin senza la loro
     larghezza e raddoppiava col raddoppio della finestra."""
@@ -269,7 +269,7 @@ def test_bi_area_indipendente_dalla_finestra():
     bi_2048 = compute_bioacoustic_index(y, SR, n_fft=2048)
     bi_4096 = compute_bioacoustic_index(y, SR, n_fft=4096)
     assert 0.95 < bi_4096 / bi_2048 < 1.05
-    # Revisione di Astra, rilievo R12: anche il valore assoluto, perché il
+    # Revisione di Astra, rilievo R12. Anche il valore assoluto, perché il
     # rapporto reggerebbe con una scala sbagliata. Pendenza di 20 dB su 6 kHz,
     # area sopra il minimo 0,5 * 20 * 6 = 60 dB·kHz.
     assert bi_2048 == pytest.approx(60.0, rel=0.03)

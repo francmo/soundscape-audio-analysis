@@ -42,7 +42,7 @@ def test_hum_negative_on_pink_noise():
 def test_hum_baseline_bands_metadata():
     """Verifica che la baseline sia locale (bande 30-45 e 70-95).
 
-    v0.21.0 (rilievo R29 della prova pilota): la prova confrontava la
+    v0.21.0 (rilievo R29 della prova pilota). La prova confrontava la
     costante di config con se stessa. Ora ricalcola lo spettro medio con gli
     stessi parametri e controlla che baseline_db sia la mediana delle due
     bande locali, lontana dalla mediana globale sul rumore rosa.

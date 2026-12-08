@@ -691,9 +691,9 @@ ECO_ANTHROPOPHONY_BAND = (1000, 2000)
 ECO_BACKEND = "legacy"
 
 # v0.21.0 (rilievo R22 della prova pilota, rilievi N02 e R12 della revisione
-# di Astra): il BI del motore legacy è un'area in dB·kHz e il summary lo
+# di Astra). Il BI del motore legacy è un'area in dB·kHz e il summary lo
 # dichiara in ecoacoustic.bi_unit. Radar e commento del PDF erano tarati sulla
-# somma sui bin a 22050 Hz con finestra 2048: per i valori in dB·kHz le soglie
+# somma sui bin a 22050 Hz con finestra 2048, e per i valori in dB·kHz le soglie
 # si moltiplicano per la larghezza del bin in kHz; per i summary precedenti e
 # per il motore maad restano quelle di prima.
 BI_UNITA_KHZ = "dB·kHz"

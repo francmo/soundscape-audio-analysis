@@ -14,8 +14,9 @@ Di conseguenza, il parity test mantiene assert STRETTI solo su:
   backend.
 - **Sign coerente NDSI** (semantica): se entrambi i backend non-nulli,
   il segno del NDSI deve coincidere. Mandatory per il paper.
-- **H mapping** (corretto dopo fix EAS->1-EAS): delta < 5% su pink_noise e
-  biofonia per H_spectral.
+- **H mapping** (corretto dopo fix EAS->1-EAS): delta < 20% su pink_noise e
+  < 5% sulla biofonia per H_spectral (v0.21.0, rilievo R33 della prova
+  pilota e rilievo R24 della revisione di Astra).
 - **API shape identica** (API guarantee): chiavi del dict risultato uguali.
 
 I delta di magnitudine restano misurati e stampati come **informational**
@@ -86,7 +87,7 @@ def test_silence_no_nan(parity_results):
 def test_no_nan_inf_any_fixture(parity_results, fname):
     """Per ogni fixture deterministica, entrambi i backend devono produrre
     valori finiti in tutti i campi principali, ADI e AEI compresi (v0.21.0,
-    rilievi A26 e R30 della prova pilota: la prova calcolava ADI e AEI e
+    rilievi A26 e R30 della prova pilota. La prova calcolava ADI e AEI e
     saltava il loro controllo)."""
     for backend in ("legacy", "maad"):
         res = parity_results[fname][backend]
@@ -126,7 +127,7 @@ def test_h_spectral_mapping_sueur(parity_results, fname):
     """Dopo fix EAS->1-EAS, H_spectral deve essere ~Sueur in entrambi i
     backend. Soglia 5% delta relativo, 20% solo su pink_noise.
 
-    v0.21.0 (rilievo R33 della prova pilota): la soglia era 20% per tutte le
+    v0.21.0 (rilievo R33 della prova pilota). La soglia era 20% per tutte le
     fixture contro il 5% dichiarato; sulla biofonia il delta è 0,0%."""
     leg = parity_results[fname]["legacy"]["h_entropy"]["h_spectral"]
     mad = parity_results[fname]["maad"]["h_entropy"]["h_spectral"]

@@ -35,7 +35,7 @@ def test_load_multichannel_resample_44100_to_48000_no_off_by_one(tmp_path):
     Durata ~88 sec per riprodurre il crash originale con input length che
     genera int(n * 48000/44100) = N e librosa che restituisce N+1.
 
-    v0.21.0 (rilievo A24 della prova pilota): 88 s a 44100 Hz fanno un
+    v0.21.0 (rilievo A24 della prova pilota). 88 s a 44100 Hz fanno un
     rapporto esatto (4.224.000 campioni a 48000 Hz) e non esercitavano il
     caso; un campione in più rende il rapporto non intero, e una
     preallocazione senza allineamento torna a cadere.
@@ -82,7 +82,7 @@ def test_load_multichannel_no_resample_when_sr_matches(tmp_path):
 
 
 def test_canale_muto_senza_banda_dominante():
-    """Rilievo R28 della prova pilota: un canale muto non ha banda dominante.
+    """Rilievo R28 della prova pilota. Un canale muto non ha banda dominante.
     La 0.20.0 prendeva la prima banda a parità di zeri e lo dichiarava
     Sub-bass."""
     from scripts.multichannel import analyze_channels

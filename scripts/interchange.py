@@ -12,7 +12,8 @@ Mapping verificato sulla shape reale del summary:
 - tags     <- summary["clap"]/["semantic"] top_global (best-effort, score 0-1)
 - timeFields / dynamicForm <- summary["time_fields"] / ["dynamic_form"]
 
-bandsSchafer e' rinviato (la scala di energy_pct non e' garantita 0-1).
+- bandsSchafer <- summary["spectral"]["bands_schafer"], energy_pct da percento
+  a frazione 0-1; dalla v0.21.0 le quote sono energie dalla potenza media.
 """
 from __future__ import annotations
 

@@ -4,9 +4,9 @@ Aggrega N run per versione e confronta versioni con rigore - media, intervallo
 di confidenza al 95% (t-Student) e paired t-test fra versioni accoppiato per
 traccia, con dimensione dell'effetto (Cohen's d_z per dati appaiati).
 
-Lo scopo e dichiarare che un miglioramento di score fra due versioni della skill
-non e rumore - l'agente e stocastico, quindi un solo run non basta. `scipy.stats`
-e gia una dipendenza, niente librerie nuove.
+Lo scopo è dichiarare che un miglioramento di score fra due versioni della skill
+non è rumore - l'agente è stocastico, quindi un solo run non basta. `scipy.stats`
+è già una dipendenza, niente librerie nuove.
 """
 from __future__ import annotations
 
@@ -56,15 +56,17 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
     """Paired t-test fra due versioni, accoppiato per traccia (new vs old).
 
     `old` e `new` sono liste di score per-traccia nello STESSO ordine. Restituisce
-    t, p bilaterale, gradi di liberta, Cohen's d_z e se il miglioramento e
+    t, p bilaterale, gradi di libertà, Cohen's d_z e se il miglioramento è
     significativo.
 
-    v0.21.0 (rilievi A23, R23 e R24 della prova pilota): `significant` vale
+    v0.21.0 (rilievi A23, R23 e R24 della prova pilota). `significant` vale
     solo per un miglioramento, media delle differenze positiva con p sotto
     alpha; la 0.20.0 dava True anche a un peggioramento netto. Una deviazione
     delle differenze trascurabile rispetto alla loro media (differenze
     costanti a meno dell'arrotondamento) conta come nulla, dove la 0.20.0
-    dava t dell'ordine di 1e15.
+    dava t dell'ordine di 1e15. La tolleranza è 1e-12 in assoluto per medie
+    sotto 1 e relativa sopra; nel ramo degenere t e d_z valgono 0 e p vale 1
+    per convenzione (revisione di Astra, rilievo R13).
     """
     a = [float(x) for x in old]
     b = [float(x) for x in new]

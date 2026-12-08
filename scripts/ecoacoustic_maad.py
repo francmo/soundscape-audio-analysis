@@ -152,7 +152,7 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
         # sul calcolo manuale Sueur identico a quello legacy, preservando la
         # stessa scala [0, 1]. Osservato su Cusack SFDP Vol.1 (55 min),
         # Lockwood Danube (2h29), Lopez Untitled #104 (43 min), ecc.
-        # v0.21.0: lo stesso inviluppo di Hilbert a blocchi del legacy.
+        # v0.21.0, lo stesso inviluppo di Hilbert del legacy, sull'intero segnale.
         from .ecoacoustic import _entropia_temporale_hilbert
         H_t = _entropia_temporale_hilbert(y)
     se_tuple = spectral_entropy(Sxx, fn, display=False)
@@ -198,7 +198,7 @@ def compute_adi_aei(y: np.ndarray, sr: int,
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
     max_f = float(min(max_freq, sr / 2))
     if not np.any(Sxx > 0):
-        # v0.21.0 (rilievi A18 e R21): sul silenzio maad dà il massimo di ADI
+        # v0.21.0 (rilievi A18 e R21). Sul silenzio maad dà il massimo di ADI
         # (ln 10) come faceva il legacy; nessuna banda è occupata, quindi 0.
         # Solo lo zero esatto, perché ADI e AEI usano una soglia relativa e
         # un segnale attenuato deve dare gli stessi valori (revisione di
@@ -244,7 +244,7 @@ def ecoacoustic_summary_maad(y: np.ndarray, sr: int, extended: bool = False) -> 
         "ndsi": compute_ndsi(y, sr),
         "h_entropy": compute_entropy_h(y, sr),
         "bi": compute_bioacoustic_index(y, sr),
-        # v0.21.0: la scala del BI di maad (modo soundecology) è un'altra,
+        # v0.21.0, la scala del BI di maad (modo soundecology) è un'altra,
         # dichiarata qui perché i lettori non le applichino le soglie in dB·kHz.
         "bi_unit": "scikit-maad, soundecology",
     }

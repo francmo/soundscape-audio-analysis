@@ -12,7 +12,7 @@ def test_mean_ci_basic():
     # CI simmetrico attorno alla media e strettamente piu largo della media puntuale
     assert ci.lo < ci.mean < ci.hi
     assert abs((ci.mean - ci.lo) - (ci.hi - ci.mean)) < 1e-6
-    # v0.21.0 (rilievo R31 della prova pilota): la semiampiezza, oltre alla
+    # v0.21.0 (rilievo R31 della prova pilota). La semiampiezza, oltre alla
     # simmetria. sd = radice di 2,5, errore standard 0,7071, t(0,975; 4) =
     # 2,7764, semiampiezza 1,9632; con z = 1,96 sarebbe 1,386.
     assert abs((ci.hi - ci.mean) - 1.9632) < 1e-3
@@ -50,7 +50,7 @@ def test_paired_ttest_too_few():
 
 
 def test_paired_ttest_peggioramento_non_significativo():
-    """Rilievi A23 e R23 della prova pilota: «significant» vale solo per un
+    """Rilievi A23 e R23 della prova pilota. «significant» vale solo per un
     miglioramento. Un peggioramento di circa 20 punti su sei tracce, netto
     per il t-test bilaterale, resta False; la 0.20.0 dava True."""
     pt = bs.paired_ttest([60, 62, 58, 65, 61, 59], [40, 45, 38, 47, 41, 36])
@@ -60,7 +60,7 @@ def test_paired_ttest_peggioramento_non_significativo():
 
 
 def test_paired_ttest_differenze_costanti_con_arrotondamento():
-    """Rilievo R24: differenze costanti a meno dell'arrotondamento in virgola
+    """Rilievo R24. Differenze costanti a meno dell'arrotondamento in virgola
     mobile hanno deviazione trascurabile, quindi t nullo e nessuna
     significatività. La 0.20.0 confrontava la deviazione con lo zero esatto
     e dava t dell'ordine di 1e15."""

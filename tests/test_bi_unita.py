@@ -1,4 +1,4 @@
-"""v0.21.0: scala del BI e suoi lettori (rilievo R22 della prova pilota,
+"""v0.21.0, scala del BI e suoi lettori (rilievo R22 della prova pilota,
 rilievi N02, N05 e R12 della revisione di Astra sulla 0.21.0).
 
 Il BI del motore legacy è un'area in dB·kHz dalla v0.21.0 e il summary lo
@@ -67,7 +67,7 @@ def test_tabella_dichiara_l_unita_solo_in_db_khz():
 
 
 def test_tabulate_non_mescola_le_versioni(tmp_path, capsys):
-    """Revisione di Astra, rilievo N05: due summary dello stesso gruppo in due
+    """Revisione di Astra, rilievo N05. Due summary dello stesso gruppo in due
     versioni davano una mediana fra 2134,55 (somma sui bin) e 22,98 (dB·kHz).
     Ora il gruppo esce in una riga per versione e per motore."""
     base = {"metadata": {"duration_s": 3.0}, "technical": {}, "spectral": {},

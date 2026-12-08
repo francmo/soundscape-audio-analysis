@@ -245,3 +245,7 @@ def test_bi_area_indipendente_dalla_finestra():
     bi_2048 = compute_bioacoustic_index(y, SR, n_fft=2048)
     bi_4096 = compute_bioacoustic_index(y, SR, n_fft=4096)
     assert 0.95 < bi_4096 / bi_2048 < 1.05
+    # Revisione di Astra, rilievo R12: anche il valore assoluto, perché il
+    # rapporto reggerebbe con una scala sbagliata. Pendenza di 20 dB su 6 kHz,
+    # area sopra il minimo 0,5 * 20 * 6 = 60 dB·kHz.
+    assert bi_2048 == pytest.approx(60.0, rel=0.03)

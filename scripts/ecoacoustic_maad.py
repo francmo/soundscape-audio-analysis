@@ -241,6 +241,9 @@ def ecoacoustic_summary_maad(y: np.ndarray, sr: int, extended: bool = False) -> 
         "ndsi": compute_ndsi(y, sr),
         "h_entropy": compute_entropy_h(y, sr),
         "bi": compute_bioacoustic_index(y, sr),
+        # v0.21.0: la scala del BI di maad (modo soundecology) è un'altra,
+        # dichiarata qui perché i lettori non le applichino le soglie in dB·kHz.
+        "bi_unit": "scikit-maad, soundecology",
     }
     if extended:
         out["adi_aei"] = compute_adi_aei(y, sr)

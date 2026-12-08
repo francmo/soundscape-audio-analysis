@@ -161,6 +161,12 @@ def _build_timbre_table(timbre: dict, onsets: dict, hifi: dict, styles) -> Table
     return report_styles.styled_table(rows, [45 * mm, 50 * mm, 65 * mm], styles)
 
 
+def _bi_khz(eco: dict | None) -> bool:
+    """Il BI del blocco è in dB·kHz (motore legacy dalla v0.21.0)."""
+    from .ecoacoustic import bi_in_db_khz
+    return bi_in_db_khz(eco)
+
+
 def _build_eco_table(eco: dict, styles) -> Table:
     ndsi = eco.get("ndsi", {})
     h = eco.get("h_entropy", {})
@@ -171,7 +177,8 @@ def _build_eco_table(eco: dict, styles) -> Table:
         [PARAMETRI["h_entropy"] + " totale", _fmt(h.get("h_total"), "{:.4f}"), "H spettrale x temporale"],
         [PARAMETRI["h_entropy"] + " spettrale", _fmt(h.get("h_spectral"), "{:.4f}"), ""],
         [PARAMETRI["h_entropy"] + " temporale", _fmt(h.get("h_temporal"), "{:.4f}"), ""],
-        [PARAMETRI["bi"], _fmt(eco.get("bi"), "{:.2f}"), "area banda biofonica (2-8 kHz), dB·kHz"],
+        [PARAMETRI["bi"], _fmt(eco.get("bi"), "{:.2f}"),
+         "area banda biofonica (2-8 kHz)" + (", dB·kHz" if _bi_khz(eco) else "")],
     ]
     # v0.20.0 (P2 addendum heritage): quando il gate di dominio e' scattato
     # la tabella lo dice in corpo, non in una nota separata che si perde.
@@ -959,9 +966,12 @@ def _eco_radar_commentary(eco: dict) -> str:
         parts.append(f"entropia bassa ({h_total:.2f}) indica paesaggio concentrato")
     else:
         parts.append(f"entropia media ({h_total:.2f})")
-    # v0.21.0: BI in dB·kHz, la soglia di prima (20000 sulla somma dei bin)
-    # divisa per 92,9 (bin di 10,77 Hz a 22050 Hz con finestra 2048).
-    if bi_v > 215:
+    # v0.21.0: per il BI in dB·kHz la soglia di prima (20000 sulla somma dei
+    # bin) si moltiplica per la larghezza del bin in kHz (circa 215,3); i
+    # summary precedenti e il motore maad tengono la soglia di prima.
+    soglia_bi = config.BI_ELEVATO_SOMMA * (
+        config.BI_FATTORE_BIN_KHZ if _bi_khz(eco) else 1.0)
+    if bi_v > soglia_bi:
         parts.append(f"BI elevato ({bi_v:.0f}) supporta la lettura biofonica")
     if aci_v > 100000:
         parts.append(f"ACI alto ({aci_v:.0f}) segnala attività spettrale densa")

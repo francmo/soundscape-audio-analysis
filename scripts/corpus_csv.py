@@ -24,6 +24,13 @@ CAMPI_NUMERICI = [
 ]
 
 
+def _serie(riga: dict) -> tuple[str, str]:
+    """Versione minore della skill e motore ecoacustico di una riga."""
+    versione = str(riga.get("skill_version") or "")
+    minore = ".".join(versione.split(".")[:2]) if versione else ""
+    return minore, str(riga.get("eco_motore") or "")
+
+
 def _mediana(valori: list) -> float | None:
     puliti = [v for v in valori if isinstance(v, (int, float))]
     return round(statistics.median(puliti), 3) if puliti else None
@@ -83,6 +90,8 @@ def estrai_campione(summary: dict) -> dict:
         "ndsi": (eco.get("ndsi") or {}).get("ndsi"),
         "h_totale": (eco.get("h_entropy") or {}).get("h_total"),
         "bi": eco.get("bi"),
+        "bi_unita": eco.get("bi_unit") or "",
+        "eco_motore": eco.get("backend_used") or "",
         "eco_fuori_dominio": int(bool(gate.get("out_of_domain"))),
         "panns_top": panns_nome,
         "panns_score": panns_score,
@@ -152,17 +161,30 @@ def run_tabulate(
     scritti["campioni"] = campioni_path
 
     if group_map is not None or group_by_parent:
-        per_gruppo: dict[str, list[dict]] = defaultdict(list)
+        # v0.21.0 (revisione di Astra, rilievo N05): la mediana si calcola
+        # dentro una serie di misura, stessa versione minore della skill e
+        # stesso motore ecoacustico, perché fra la 0.20 e la 0.21 cambiano
+        # ACI, H, BI (scala in dB·kHz), dinamica e bande. Un gruppo che mescola
+        # serie esce in una riga per serie.
+        per_gruppo: dict[tuple, list[dict]] = defaultdict(list)
         for r in righe:
             if r.get("gruppo"):
-                per_gruppo[r["gruppo"]].append(r)
+                per_gruppo[(r["gruppo"],) + _serie(r)].append(r)
         senza_gruppo = sum(1 for r in righe if not r.get("gruppo"))
         if senza_gruppo:
             print(f"campioni senza gruppo, fuori dall'aggregato: {senza_gruppo}")
+        conteggio = defaultdict(int)
+        for chiave in per_gruppo:
+            conteggio[chiave[0]] += 1
+        misti = sorted(g for g, n in conteggio.items() if n > 1)
+        if misti:
+            print("gruppi con summary di versioni o motori diversi, una riga "
+                  f"per serie: {', '.join(misti)}")
         righe_gruppi = []
-        for gruppo, membri in sorted(per_gruppo.items(),
-                                     key=lambda kv: -len(kv[1])):
-            voce = {"gruppo": gruppo, "campioni": len(membri)}
+        for (gruppo, versione, motore), membri in sorted(
+                per_gruppo.items(), key=lambda kv: -len(kv[1])):
+            voce = {"gruppo": gruppo, "versione": versione, "motore": motore,
+                    "campioni": len(membri)}
             for campo in CAMPI_NUMERICI:
                 voce[campo] = _mediana([m.get(campo) for m in membri])
             classi = [m.get("panns_top") for m in membri if m.get("panns_top")]

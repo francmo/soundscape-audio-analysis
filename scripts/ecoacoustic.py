@@ -78,6 +78,14 @@ def compute_aci(
     return round(aci_total, 2)
 
 
+def bi_in_db_khz(eco: dict | None) -> bool:
+    """Vero se il BI del blocco ecoacustico è un'area in dB·kHz, cioè del
+    motore legacy dalla v0.21.0. I summary precedenti e il motore maad
+    portano un'altra scala, e i lettori (radar, commento e tabella del PDF)
+    usano le soglie di prima."""
+    return (eco or {}).get("bi_unit") == config.BI_UNITA_KHZ
+
+
 def compute_ndsi(
     y: np.ndarray,
     sr: int,
@@ -403,6 +411,7 @@ def _ecoacoustic_summary_legacy(y: np.ndarray, sr: int, extended: bool = False) 
         "ndsi": compute_ndsi(y, sr),
         "h_entropy": compute_entropy_h(y, sr),
         "bi": compute_bioacoustic_index(y, sr),
+        "bi_unit": config.BI_UNITA_KHZ,
     }
     if extended:
         out["adi_aei"] = compute_adi_aei(y, sr)

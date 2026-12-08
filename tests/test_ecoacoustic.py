@@ -200,3 +200,20 @@ def test_adi_solo_bande_intere_fino_a_max_freq():
     terza fino a 3000 Hz, oltre max_freq."""
     from scripts.ecoacoustic import compute_adi_aei
     assert compute_adi_aei(_rumore(3), SR, max_freq=2500)["bands_count"] == 2
+
+
+def test_bi_area_indipendente_dalla_finestra():
+    """Rilievo R22: BI è un'area in dB·kHz, quindi resta la stessa con la
+    finestra di 2048 e di 4096 campioni su un rumore colorato lungo (pendenza
+    di 20 dB fra 2 e 8 kHz). La 0.20.0 sommava i bin senza la loro
+    larghezza e raddoppiava col raddoppio della finestra."""
+    from scripts.ecoacoustic import compute_bioacoustic_index
+    rng = np.random.default_rng(7)
+    x = rng.standard_normal(120 * SR)
+    f = np.fft.rfftfreq(x.size, 1 / SR)
+    guadagno_db = np.interp(f, [0, 2000, 8000, SR / 2], [0, 0, -20, -20])
+    y = np.fft.irfft(np.fft.rfft(x) * 10 ** (guadagno_db / 20), n=x.size) * 0.05
+    y = y.astype(np.float32)
+    bi_2048 = compute_bioacoustic_index(y, SR, n_fft=2048)
+    bi_4096 = compute_bioacoustic_index(y, SR, n_fft=4096)
+    assert 0.95 < bi_4096 / bi_2048 < 1.05

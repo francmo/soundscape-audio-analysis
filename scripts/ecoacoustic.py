@@ -266,8 +266,17 @@ def compute_bioacoustic_index(
 ) -> float:
     """Bioacoustic Index (Boelman et al. 2007).
 
-    Area sotto lo spettro nella banda biofonica (2-8 kHz), normalizzata
-    rispetto al minimo della banda stessa.
+    Area sotto lo spettro medio in dB nella banda biofonica (2-8 kHz), sopra
+    il minimo della banda stessa, in dB·kHz.
+
+    v0.21.0 (rilievo R22 della prova pilota): la somma sui bin è pesata per
+    la larghezza del bin in kHz, così l'area resta la stessa al variare
+    della finestra; fino alla 0.20.0 era la somma semplice, che raddoppiava
+    col raddoppio della finestra. Con la pipeline a 22050 Hz e finestra 2048
+    il valore nuovo è il vecchio diviso 92,9 (bin di 10,77 Hz), con lo
+    stesso ordinamento fra i file. Le implementazioni di riferimento
+    divergono: soundecology divide la somma per la larghezza del bin,
+    scikit-maad nella sua versione la moltiplica.
     """
     import librosa
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
@@ -277,7 +286,8 @@ def compute_bioacoustic_index(
     if not mask.any():
         return 0.0
     band = spectrum_db[mask]
-    bi = float(np.sum(band - band.min()))
+    bin_khz = float(freqs[1] - freqs[0]) / 1000.0
+    bi = float(np.sum(band - band.min())) * bin_khz
     return round(bi, 2)
 
 

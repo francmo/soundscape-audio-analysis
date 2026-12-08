@@ -280,7 +280,8 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
     - NDSI: (ndsi + 1) / 2, quindi 0 = anthropophony pura, 0.5 = bilanciato,
       1 = biophony pura
     - H totale: gia' 0-1 per costruzione (Sueur)
-    - BI: min(BI/50000, 1) (scala empirica)
+    - BI: min(BI/538, 1), la scala empirica di prima (50000 sulla somma
+      dei bin) riportata ai dB·kHz della v0.21.0 (bin di 10,77 Hz)
     - ADI: gia' 0-3 ~ diviso per 3; fallback 0.5 se mancante
 
     Sostituisce la tabella numerica per una lettura rapida del profilo.
@@ -297,7 +298,7 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
         min(math.log10(max(aci, 0) + 1) / 5.5, 1.0),
         max(0.0, min(1.0, (ndsi_val + 1.0) / 2.0)),
         max(0.0, min(1.0, h_total)),
-        min(max(bi_val, 0) / 50000.0, 1.0),
+        min(max(bi_val, 0) / 538.0, 1.0),
         min(max(adi_val, 0) / 3.0, 1.0) if adi_val else 0.5,
     ]
 
@@ -305,7 +306,7 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
         f"{aci:.0f}",
         f"{ndsi_val:+.2f}",
         f"{h_total:.2f}",
-        f"{bi_val:.0f}",
+        f"{bi_val:.1f}",
         f"{adi_val:.2f}" if adi_val else "n.d.",
     ]
 

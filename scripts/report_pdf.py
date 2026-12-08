@@ -171,7 +171,7 @@ def _build_eco_table(eco: dict, styles) -> Table:
         [PARAMETRI["h_entropy"] + " totale", _fmt(h.get("h_total"), "{:.4f}"), "H spettrale x temporale"],
         [PARAMETRI["h_entropy"] + " spettrale", _fmt(h.get("h_spectral"), "{:.4f}"), ""],
         [PARAMETRI["h_entropy"] + " temporale", _fmt(h.get("h_temporal"), "{:.4f}"), ""],
-        [PARAMETRI["bi"], _fmt(eco.get("bi"), "{:.2f}"), "area banda biofonica (2-8 kHz)"],
+        [PARAMETRI["bi"], _fmt(eco.get("bi"), "{:.2f}"), "area banda biofonica (2-8 kHz), dB·kHz"],
     ]
     # v0.20.0 (P2 addendum heritage): quando il gate di dominio e' scattato
     # la tabella lo dice in corpo, non in una nota separata che si perde.
@@ -959,7 +959,9 @@ def _eco_radar_commentary(eco: dict) -> str:
         parts.append(f"entropia bassa ({h_total:.2f}) indica paesaggio concentrato")
     else:
         parts.append(f"entropia media ({h_total:.2f})")
-    if bi_v > 20000:
+    # v0.21.0: BI in dB·kHz, la soglia di prima (20000 sulla somma dei bin)
+    # divisa per 92,9 (bin di 10,77 Hz a 22050 Hz con finestra 2048).
+    if bi_v > 215:
         parts.append(f"BI elevato ({bi_v:.0f}) supporta la lettura biofonica")
     if aci_v > 100000:
         parts.append(f"ACI alto ({aci_v:.0f}) segnala attività spettrale densa")

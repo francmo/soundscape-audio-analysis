@@ -3,11 +3,11 @@
 Documento unico per orientarsi: cosa fa la skill oggi, cosa e' pianificato,
 chi fa cosa. Aggiornato a ogni release.
 
-**Versione corrente**: 0.19.3 (12 luglio 2026)
-**Test suite**: suite leggera 304 passed + 1 skipped (34 deselezionati, i test con modelli PANNs/CLAP reali)
+**Versione corrente**: 0.21.1 (8 dicembre 2026), revisione del calcolo 0.21.1
+**Test suite**: suite leggera 423 passed + 1 skipped (34 deselezionati, i test con modelli PANNs/CLAP reali), suite intera 456 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
 **Branch**: `main`
-**Aggiornamento ROADMAP**: 12 luglio 2026 (addendum performance/memoria
-eseguito per intero: v0.19.1, v0.19.2 e v0.19.3 shippate in giornata; per
+**Aggiornamento ROADMAP**: 8 dicembre 2026 (v0.21.0 e v0.21.1, correzioni
+della prova pilota e delle revisioni del diff, addendum dell'08/12; per
 commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
 
 ---

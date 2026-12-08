@@ -1,6 +1,6 @@
 # Changelog
 
-## [Non rilasciata] - 2026-12-08
+## [0.21.1] - 2026-12-08
 
 Correzioni della passata di Argon sul diff della 0.21.0 rilasciata (lotto R0210, 08/12/2026, 19 rilievi, 12 accolti, 6 accolti in parte e 1 senza correzione) e della revisione di Astra sul diff della prima stesura della 0.21.1 (lotto W0211, 29 rilievi). Le sigle fra parentesi sono quelle dei due lotti. I calcoli principali della 0.21.0 reggono, e sui 34 file dell'insieme fissato per la misura della 0.21.0 nessun livello, quota di banda o indice dei due motori cambia valore; sul silenzio digitale cambia il segno dello zero di `h_total` e `h_spectral`.
 

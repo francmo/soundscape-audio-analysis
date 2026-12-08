@@ -219,8 +219,9 @@ def test_adi_solo_bande_intere_fino_a_max_freq():
     Rafforzata nella 0.21.1 (passata di Argon, rilievo R10). Oltre al
     conteggio, il calcolo. Con un tono a 495 Hz e uno a 2196 Hz, centrati su
     un bin e con rampe che tengono vuote le altre bande, è occupata una sola
-    banda intera e ADI vale 0; una banda parziale fino a 2500 Hz nel calcolo
-    porterebbe il secondo tono e ADI a ln 2."""
+    banda intera e ADI vale 0; la banda parziale 2000-2500 Hz, sotto max_freq
+    e fuori dalle bande intere, porterebbe nel calcolo il secondo tono e ADI
+    sopra lo zero."""
     from scripts.ecoacoustic import compute_adi_aei
     assert compute_adi_aei(_rumore(3), SR, max_freq=2500)["bands_count"] == 2
     t = np.arange(4 * SR) / SR

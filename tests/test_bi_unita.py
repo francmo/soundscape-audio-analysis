@@ -203,8 +203,10 @@ def test_commento_del_radar_dichiara_la_scala_del_bi():
 def test_radar_legge_adi_in_ogni_forma(tmp_path, monkeypatch, eco_adi, etichetta, raggio):
     """Revisione di Astra sulla 0.21.1, rilievo R04. ADI positivo, zero,
     assente, non numerico e nella vecchia chiave piatta, con etichetta e
-    raggio; un valore non numerico sollevava ValueError e il PDF perdeva il
-    radar."""
+    raggio. I casi positivo e zero cadono sulla 0.21.0, che leggeva ADI da
+    una chiave assente; i casi assente, non numerico e chiave piatta passano
+    anche lì e sono di guardia. Il valore non numerico sollevava ValueError
+    nella prima stesura della 0.21.1, e il PDF perdeva il radar."""
     from matplotlib.projections.polar import PolarAxes
     from scripts.plotting import plot_ecoacoustic_radar
     etichette, tracciati = [], []

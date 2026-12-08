@@ -143,6 +143,15 @@ silenzio del motore maad e sul segno dello zero; prove che esercitano ciò
 che dichiarano; due frasi del CHANGELOG della v0.21.0 corrette. Sui file
 misurati nessun numero pubblicato della v0.21.0 cambia alla quarta cifra.
 
+La revisione di Astra sul diff della prima stesura della v0.21.1 (08/12/2026,
+lotto W0211, 29 rilievi) ha portato, prima del tag, la revisione del calcolo
+nel summary (`calc_revision`), letta dalla cache dei report e dalle serie di
+tabulate insieme alla minor e al motore, il radar di corpus con le scale del
+BI diverse, guardie sugli infiniti e sui NaN accanto ai picchi, la lettura di
+ADI non numerico nel radar, prove ai due lati della soglia di Hilbert, lo
+script dei mutanti che esce con errore su un mutante sopravvissuto e il
+percorso personale tolto dalla prova di accettazione di Villa Ficana.
+
 Il piano statistico slitta di nuovo, da v0.21-v0.24 a v0.22-v0.25
 (rinumerazione dell'08/12/2026).
 
@@ -150,7 +159,10 @@ Restano per una v0.21.x, fuori dai 26 rilievi, i punti trovati durante il
 lavoro e quelli della revisione di Astra su codice preesistente.
 
 - Il commento del radar nel PDF ignora il gate di dominio e il caveat
-  sull'acqua, che la tabella degli indici riporta (Astra N04).
+  sull'acqua; la tabella degli indici riporta il gate e il valore di NDSI, il
+  caveat sull'acqua no (Astra N04, precisato con Astra R04-b sulla v0.21.1).
+  Radar e commento tengono per il motore maad le soglie del BI della somma
+  sui bin della v0.20.0, da calibrare sulla scala di maad.
 - Il wrapper maad passa una densità di potenza al modo «soundecology» di
   `bioacoustics_index` e ad `acoustic_diversity_index`, che la convertono
   con 20·log10 come un'ampiezza (dB raddoppiati, rapporto costante 5,38 fra
@@ -169,8 +181,14 @@ lavoro e quelli della revisione di Astra su codice preesistente.
 - I summary JSON si scrivono con `allow_nan` di serie, quindi un valore non
   finito esce come `NaN` o `Infinity`, fuori dallo standard JSON e illeggibile
   per `JSON.parse` della PWA; proposta, valori non finiti scritti come null.
-  `tests/parity_compare.py` non ha prove automatiche e considera uguali due
-  NaN (Argon R12, passata sulla v0.21.0).
+  `tests/parity_compare.py` non ha prove automatiche, considera uguali due
+  NaN o due infiniti dello stesso segno e accetta una tolleranza NaN o
+  infinita, con cui nessuna differenza finita supera la soglia (Argon R12
+  sulla v0.21.0, Astra R12 sulla v0.21.1).
+- Il motore maad restituisce 0 per ADI e AEI non finiti e tratta come
+  silenzio una PSD di soli zeri e NaN, quindi uno zero di ripiego e uno zero
+  misurato si confondono nei report; proposta, un valore indisponibile
+  distinto dallo zero (Astra R09 sulla v0.21.1).
 - NDSI e BI del motore legacy cambiano sotto i -140 dBFS (guadagno 1e-7, sotto
   il fondo dei 24 bit) per le costanti di soglia; il motore maad dalla v0.21.1
   e ACI, H e ADI del legacy restano uguali a ogni guadagno (misura

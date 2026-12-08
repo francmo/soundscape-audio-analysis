@@ -214,25 +214,39 @@ def ndsi_water_caveat(ndsi_result: dict, classifier: dict | None) -> dict:
 # grandi quanto il file.
 ENTROPIA_FETTA = 1 << 22
 
+# Lunghezza massima per la trasformata del segnale analitico alla lunghezza
+# esatta (v0.21.1), circa 3 minuti e 10 secondi a 22050 Hz. Su una lunghezza
+# prima di 2^22 campioni costa 0,6 s (misura dell'08/12/2026).
+HILBERT_LUNGHEZZA_ESATTA = 1 << 22
+
 
 def _segnale_analitico(y: np.ndarray) -> np.ndarray:
-    """Segnale analitico dell'intero segnale, come `scipy.signal.hilbert` con
-    N = `scipy.fft.next_fast_len(n)`, troncato agli n campioni del segnale.
+    """Segnale analitico dell'intero segnale, come `scipy.signal.hilbert` e
+    `seewave::hilbert`.
 
-    La trasformata usa la lunghezza veloce più vicina, con zeri in coda,
-    perché su una lunghezza con un fattore primo grande la FFT esatta passa a
-    un algoritmo lento e pesante (64 s e 7,4 GB su 197,8 milioni di
-    campioni); sui file misurati il valore dell'entropia coincide alla sesta
-    cifra con la lunghezza esatta. Si parte dalla FFT reale e si scrive lo
-    spettro analitico senza copie intermedie; in singola precisione se
-    l'ingresso è float32, come lo carica la pipeline.
+    Fino a `HILBERT_LUNGHEZZA_ESATTA` campioni la trasformata usa la
+    lunghezza esatta del segnale. Oltre usa la lunghezza veloce più vicina
+    (`scipy.fft.next_fast_len`), con zeri in coda e il risultato troncato
+    agli n campioni del segnale, perché su una lunghezza con un fattore primo
+    grande la FFT esatta passa a un algoritmo lento (sul brano di 197,8
+    milioni di campioni 63,9 s e 7,4 GB aggiunti, contro 4,0 s e 6,5 GB della
+    lunghezza veloce, nella stessa misura col segnale caricato dall'MP3).
+    Con gli zeri in coda l'entropia temporale si scosta dal calcolo alla
+    lunghezza esatta al massimo di 8,1e-7 sui 19 file del pacchetto e del
+    corso misurati, e di più sui segnali sintetici a lunghezza dispari con
+    l'energia concentrata o ai bordi (3,5e-2 su un impulso isolato, 1,4e-3
+    su una rampa di un secondo). v0.21.1 (passata di Argon sulla 0.21.0,
+    rilievi R06 e R15): la 0.21.0 usava la lunghezza veloce a ogni durata.
+    Si parte dalla FFT reale e si scrive lo spettro analitico senza copie
+    intermedie; in singola precisione se l'ingresso è float32, come lo
+    carica la pipeline.
     """
     from scipy import fft as sp_fft
     x = np.asarray(y)
     if x.dtype != np.float32:
         x = x.astype(np.float64, copy=False)
     n = int(x.size)
-    lunghezza = sp_fft.next_fast_len(n)
+    lunghezza = n if n <= HILBERT_LUNGHEZZA_ESATTA else sp_fft.next_fast_len(n)
     reale = sp_fft.rfft(x, n=lunghezza)
     m = reale.size
     analitico = np.zeros(lunghezza, dtype=reale.dtype)

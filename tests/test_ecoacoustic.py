@@ -197,6 +197,25 @@ def test_entropia_temporale_sul_segnale_intero(segnale):
     assert compute_entropy_h(y, SR)["h_temporal"] == pytest.approx(rif, abs=1e-4)
 
 
+@pytest.mark.parametrize("n,segnale", [(65537, "impulso"), (100003, "impulso"),
+                                       (22051, "rampa_ai_bordi")])
+def test_entropia_temporale_alla_lunghezza_esatta(n, segnale):
+    """Passata di Argon sulla 0.21.0, rilievo R06. Fino a 2^22 campioni
+    l'inviluppo si calcola alla lunghezza esatta e coincide con
+    scipy.signal.hilbert anche su lunghezze dispari e prime. La 0.21.0 usava
+    sempre la lunghezza veloce con zeri in coda, e si scostava di 3,5e-2
+    sull'impulso isolato e di 1,4e-3 sulla rampa con l'energia ai bordi."""
+    from scipy.signal import hilbert
+    from scripts.ecoacoustic import _entropia_temporale_hilbert
+    if segnale == "impulso":
+        y = np.zeros(n)
+        y[n // 3] = 1.0
+    else:
+        y = np.linspace(1.0, -1.0, n) + 0.1 * np.random.default_rng(1).standard_normal(n)
+    rif = _entropia_riferimento(np.abs(hilbert(y)))
+    assert _entropia_temporale_hilbert(y) == pytest.approx(rif, abs=1e-9)
+
+
 def test_entropia_finita_su_un_campione():
     """Rilievo A17. Con un solo campione la normalizzazione divideva per
     log2(1) = 0 e dava NaN."""

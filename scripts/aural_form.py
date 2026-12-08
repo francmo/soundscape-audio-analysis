@@ -12,8 +12,10 @@ costruite a partire da dati che la pipeline gia calcola.
   ``technical.compute_levels`` (frame_length=4096, hop=config.HOP_LENGTH),
   così la curva è coerente con dynamic_range/noise_floor, poi la riduce a
   una risoluzione leggibile. La curva tiene i frame centrati (center=True)
-  per l'allineamento nel tempo; dalla v0.21.0 ``compute_levels`` esclude i
-  frame riempiti ai bordi dal calcolo dei percentili.
+  per l'allineamento nel tempo. Dalla v0.21.0 ``compute_levels`` calcola i
+  percentili sui soli frame del segnale, con una finestra finale ancorata
+  alla fine e, sotto i 4096 campioni, una finestra pari al file, quindi su
+  una clip più corta di 4096 campioni le due finestre differiscono.
 
 Entrambe le funzioni sono additive e prive di effetti collaterali: nessun
 modulo esistente viene modificato. Riferimento teorico: Lasse Thoresen,

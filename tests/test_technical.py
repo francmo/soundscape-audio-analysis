@@ -68,3 +68,16 @@ def test_rumore_di_fondo_senza_frame_riempiti():
     assert lvl["dynamic_range_db"] < 0.1
     corto = compute_levels(y[:2205])
     assert corto["noise_floor_db"] == pytest.approx(-9.03, abs=0.1)
+
+
+
+def test_rumore_di_fondo_vede_la_coda_dopo_l_ultimo_frame():
+    """Revisione di Astra sulla 0.21.0, rilievo R14: con i soli frame interi
+    (center=False) la coda dopo l'ultimo frame restava fuori. Su 5000
+    campioni, 4096 a zero e gli ultimi 904 a 1, la prima stesura vedeva un
+    solo frame muto (dinamica 0 dB); la finestra finale ancorata alla fine
+    porta nei percentili l'evento della coda."""
+    y = np.zeros(5000, dtype=np.float32)
+    y[4096:] = 1.0
+    lvl = compute_levels(y)
+    assert lvl["dynamic_range_db"] > 100

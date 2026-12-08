@@ -25,7 +25,10 @@ commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
 > (v0.19.1-v0.19.3), e la revisione heritage (v0.20.0): vocabolario CLAP
 > innestabile `--clap-vocab`, impronte del checkpoint e cache per modello,
 > guardia anti-allucinazione multilingue, `vocab-eval`, gate di dominio
-> ecoacustico, `tabulate`, `--no-graphics`, path del chiamante nel wrapper.
+> ecoacustico, `tabulate`, `--no-graphics`, path del chiamante nel wrapper,
+> e le correzioni della prova pilota (v0.21.0): ACI, bande dalla potenza
+> media, entropia di Hilbert, ADI e AEI sulle celle, BI in dB·kHz, rumore di
+> fondo senza frame riempiti, statistiche del benchmark col segno.
 > Dettagli release per release in CHANGELOG.md.
 
 ### Capabilities attive
@@ -104,6 +107,33 @@ commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
 
 ## Pianificato (priorita' decrescente)
 
+### Addendum 08/12/2026 - prova pilota del 30/11, v0.21.0
+
+Una prova pilota di revisione del codice (30/11/2026), con difetti piantati
+in una copia e rilievi falsi mescolati ai veri, ha lasciato 26 rilievi
+fondati sulla v0.20.0, emersi da due modelli linguistici di fornitori
+diversi e verificati uno per uno sul codice: 17 su codice e docstring, 9
+sulle prove. La v0.21.0 li corregge tutti, ciascuno con una prova che cade
+sulla v0.20.0 e passa sulla v0.21.0; le nove prove rafforzate sono
+verificate con un mutante mirato che la prova vecchia lasciava passare.
+Cambiano i valori di ACI, entropia temporale, energia delle bande, ADI e
+AEI, BI (scala in dB·kHz) e rumore di fondo sui file corti; tabelle prima e
+dopo nel CHANGELOG.
+
+Il piano statistico slitta di nuovo, da v0.21-v0.24 a v0.22-v0.25
+(rinumerazione dell'08/12/2026).
+
+Restano per una v0.21.x, trovati durante il lavoro e fuori dai 26 rilievi:
+
+- il radar ecoacustico legge `eco["adi"]`, chiave assente (ADI sta in
+  `adi_aei`), quindi l'asse ADI esce sempre «n.d.»;
+- il wrapper maad passa una densità di potenza al modo «soundecology» di
+  `bioacoustics_index`, che la converte con 20·log10 come un'ampiezza (dB
+  raddoppiati, rapporto costante 5,38 fra i due motori nella parità di
+  aprile);
+- clipping, picco e DC offset misurati sul downmix a 22050 Hz (audit di
+  giugno 2026).
+
 ### Addendum 14/08/2026 - caso heritage, radio religiose (v0.20.0 SHIPPATA il 25/08)
 
 Lezioni e backlog in `ROADMAP_ADDENDUM_caso_heritage_2026-08-14.md`, nato dal
@@ -130,7 +160,9 @@ dipendenza mlx nel venv e un backend switch in `speech.py`
 dedicata, non inclusa nella v0.20.0 per tenere stabili le dipendenze.
 
 Le tappe del piano statistico gia' numerate v0.20-v0.23 slittano di
-conseguenza a v0.21-v0.24 (rinumerazione del 25/08/2026).
+conseguenza a v0.21-v0.24 (rinumerazione del 25/08/2026), e di nuovo a
+v0.22-v0.25 l'08/12/2026, perché la v0.21.0 porta le correzioni della prova
+pilota.
 
 ### Addendum 12/07/2026 - performance, memoria e robustezza del corpus
 
@@ -197,7 +229,7 @@ iteration v0.10. Aggregazione proposta: **v0.12.5 - integrazione caso
 A** (una sola release con i 3 interventi quantitativi). Decisioni
 di design aperte in §4 dell'addendum, da risolvere prima di iniziare.
 
-### Piano statistico pre-paper (20/04/2026; tappe rinumerate v0.20-v0.23 il 02/07/2026)
+### Piano statistico pre-paper (20/04/2026; tappe rinumerate v0.20-v0.23 il 02/07/2026, v0.21-v0.24 il 25/08/2026, v0.22-v0.25 l'08/12/2026)
 
 Driver: review critica esterna dopo v0.12.3 ha identificato che il noise
 floor stocastico ±15-20 punti sub-agent rende non-falsificabili i delta
@@ -240,7 +272,7 @@ Criterio di accettazione: tabella versioni con media, deviazione
 standard, CI 95% pre/post embedding, colonna "significativo vs versione
 precedente" (paired t-test p<0.05).
 
-#### v0.20 - Governance corpus (~12 ore; era "v0.14" nel piano originale)
+#### v0.22 - Governance corpus (~12 ore; era "v0.14" nel piano originale)
 
 - **Normalizzazione gold fatti vs cornice**: ogni gold suddiviso in
   `fatti_analitici` (tassonomia, tecniche, parentele dichiarate) e
@@ -253,7 +285,7 @@ precedente" (paired t-test p<0.05).
   version + pipeline version usati. Evita leak implicito da iterazione
   sotto osservazione.
 
-#### v0.21 - Payload agent + routing epistemologico (~10 ore; era "v0.15")
+#### v0.23 - Payload agent + routing epistemologico (~10 ore; era "v0.15")
 
 - **Payload agent rinforzato (non sostituito)**: aggiungere blocco
   `top_panns_scored` e `top_clap_families_scored` al payload in formato
@@ -275,7 +307,7 @@ precedente" (paired t-test p<0.05).
   scuole canoniche, output come `list[ComposerEnum]` anziche' testo
   libero. Abbatte varianza per la sezione piu' critica del benchmark.
 
-#### v0.22 - Inter-rater reliability (~20 ore, umane; era "v0.16")
+#### v0.24 - Inter-rater reliability (~20 ore, umane; era "v0.16")
 
 - **Cohen's kappa su 3-4 brani** con un secondo annotatore (candidato:
   musicologo/compositore di Bologna o Macerata) indipendentemente sullo
@@ -283,9 +315,9 @@ precedente" (paired t-test p<0.05).
   se due umani concordano al 80%, nessun LLM puo' superare quella
   soglia eticamente. Step fondamentale per paper.
 
-#### v0.23+ - Architettura speculativa (solo dopo v0.22; era "v0.17+")
+#### v0.25+ - Architettura speculativa (solo dopo v0.24; era "v0.17+")
 
-Solo se dopo v0.22 il sistema e' statisticamente stabile e i gap
+Solo se dopo v0.24 il sistema e' statisticamente stabile e i gap
 residui lo giustificano. Nessun impegno di timeline.
 
 - Conflict resolver CLAP/PANNs con tabella priorita' + flag `conflict=true`

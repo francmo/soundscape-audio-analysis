@@ -1,6 +1,63 @@
 # Changelog
 
-## [Non rilasciata] - 2026-11-29
+## [Non rilasciata] - 2026-12-08
+
+Correzioni dei 26 rilievi fondati di una prova pilota di revisione del codice (30/11/2026). Due modelli linguistici di fornitori diversi hanno letto una copia del pacchetto con difetti piantati, e i loro rilievi sul codice originale sono stati verificati uno per uno, 17 su codice e docstring e 9 sulle prove. Ogni correzione del calcolo ha una prova nuova che cade sulla 0.20.0 e passa qui; ogni prova rafforzata cade su un mutante mirato del codice che la sua versione della 0.20.0 lasciava passare. **Cambiano i numeri** di ACI, entropia temporale, energia delle bande, ADI e AEI, BI e rumore di fondo sui file corti, quindi i summary della 0.20 vanno rianalizzati; la cache dei report di corpus lo fa da sé, perché controlla la versione minore. I valori della 0.20.0 restano riproducibili dal tag `v0.20.0`. Chiavi del summary e contratto interchange v1.2 invariati.
+
+### Indici ecoacustici
+
+- **ACI** (rilievi A12 e R10). Il denominatore di ogni blocco comprende tutti i frame, come Pieretti 2011, scikit-maad e soundecology; la 0.20.0 escludeva l'ultimo, e un bin muto in tutto il blocco tranne l'ultimo frame faceva esplodere il rapporto (fixture `biofonia_sintetica`, 122.693,53 contro un limite teorico di 2.232). L'ultimo blocco parziale conta da solo se dura almeno metà blocco e si unisce al precedente se è più corto, così tutto l'audio entra nel calcolo e nessun blocco resta di due o tre frame. Un blocco solo coincide con `acoustic_complexity_index` di scikit-maad sulla stessa matrice di magnitudini.
+- **Entropia temporale** (A15, R13 e A17). Inviluppo di Hilbert, come dichiarato e come `seewave::H` di Sueur, al posto di |y|, calcolato a blocchi di 2^20 campioni con 2^14 di sovrapposizione e con l'entropia accumulata per blocchi, pochi MB anche su un file di due ore e mezza. Un seno stazionario vale 1, dove la 0.20.0 dava 0,987; con un solo campione vale 0, dove dava NaN. Il ripiego del motore maad usa lo stesso inviluppo.
+- **ADI e AEI** (R20, A18, R21 e A19). Le frazioni per banda contano le celle tempo-frequenza sopra soglia, come Villanueva-Rivera 2011, soundecology e scikit-maad; la 0.20.0 contava i bin dello spettro medio, che saturava (ln 10 su otto brani del corpus golden su nove). Su un segnale di prova i valori coincidono con scikit-maad alla quarta cifra. Sul silenzio digitale ADI e AEI valgono 0 nei due motori, dove valevano ln 10. Si usano le sole bande intere fino a `max_freq`.
+- **BI** (R22). Area in dB·kHz, somma pesata per la larghezza del bin, che resta la stessa al variare della finestra (rumore colorato di 120 s, 59,99 e 60,07 con finestre di 2048 e 4096 campioni; la 0.20.0 passava da 5.572,2 a 11.158,8). Con la pipeline a 22050 Hz e finestra 2048 il valore nuovo è il vecchio diviso 92,9, con lo stesso ordinamento fra i file. Radar e commento del PDF tengono la scala di prima (50000 diventa 538, la soglia di BI elevato 20000 diventa 215), e la tabella degli indici dichiara l'unità. Le implementazioni di riferimento divergono, soundecology divide per la larghezza del bin e scikit-maad nella sua versione la moltiplica.
+
+### Analisi spettrale e livelli
+
+- **Energia delle bande Schafer** (A5 e R19). `compute_stft_mean` restituisce la radice della potenza media per bin, così le bande sommano energie vere; col quadrato della media un evento presente un quarto del tempo contava un quarto della sua energia (due toni di pari energia, 79,7 e 20,3 per cento sulla 0.20.0, 49,98 e 50,02 ora). La stessa definizione serve picchi e grafico dello spettro medio.
+- **Bin di Nyquist** (A6). La banda che arriva a Nyquist comprende il bin a sr/2, e una sola banda lo comprende.
+- **Picchi** (A8). `top_peaks` scorre tutti i bin in ordine di magnitudine; con un picco largo più di 50 bin la 0.20.0 restituiva un picco su cinque.
+- **Allarme delle basse frequenze** (A9). Scatta oltre il 60 per cento, come dicono docstring e config; la 0.20.0 scattava già a 60,00.
+- **Rumore di fondo e dinamica** (R25). Frame RMS senza riempimento ai bordi (`center=False`), con la finestra pari al file sotto i 4096 campioni; su un seno di 1 s il rumore di fondo passa da -10,98 a -9,03 dB, il valore vero. La forma dinamica di `aural_form` tiene i frame centrati per l'allineamento nel tempo.
+- **Multicanale** (R28). Un canale muto ha banda dominante `None`, e la tabella dei canali del PDF scrive n.d.
+
+### Statistiche del benchmark
+
+- **Significatività** (A23 e R23). `significant` vale solo per un miglioramento, media delle differenze positiva con p sotto alpha; un peggioramento di circa 20 punti su sei tracce usciva significativo.
+- **Deviazione quasi nulla** (R24). Differenze costanti a meno dell'arrotondamento danno t nullo, dove davano 9,4e15.
+
+### Docstring
+
+- `spectral_summary` (R26) e `compare_channels` (R27) descrivono ciò che restituiscono.
+
+### Prove
+
+- Ventuno casi di prova nuovi sulle correzioni del calcolo, eseguiti anche su una copia del commit 6205354, dove cadono tutti.
+- Nove prove rafforzate (A24, A25, A26 con R30, R29, R31, R32, R33, R34, R35), ciascuna verificata con un mutante mirato che la sua versione della 0.20.0 lasciava passare e la nuova fa cadere (preallocazione senza allineamento nel ricampionamento, ACI che ignora la banda, ADI NaN con una banda vuota, baseline dell'hum sulla mediana globale, intervallo con z al posto di t, caveat NDSI senza il confronto con la biofonia, H spettrale di maad spostato del 10 per cento, etichetta di densità fissa, allarme delle basse sempre acceso). Nella prova di ACI il seno è sintetico a 4 kHz e l'ACI si misura in 3,9-4,1 kHz; su tutta la banda 2-8 kHz il seno vale più dei transienti (543 contro 463), perché l'ACI si normalizza bin per bin.
+- Suite leggera 369 superate e 1 saltata, suite intera 402 superate e 2 saltate (prima 348 e 381).
+
+### Valori prima e dopo
+
+Misure dell'08/12/2026 con le funzioni del codice 0.20.0 e 0.21.0, motore legacy, modalità estesa, 22050 Hz; bande, massimo spostamento fra le sette bande in punti percentuali. Fixture del repo e segnali sintetici a seme fisso (20261208), riproducibili da chiunque.
+
+| Segnale | s | ACI | H temporale | BI | ADI | AEI | Rumore di fondo dB | Bande, punti |
+|---|---|---|---|---|---|---|---|---|
+| `bianco_5s` | 5 | 325,56 → 322,61 | 0,9755 → 0,9880 | 748,45 → 8,06 | 2,3026 → 2,3026 | 0,0000 → 0,0001 | -20,15 → -20,12 | 0,1 |
+| `bianco_10s` | 10 | 1172,60 → 640,57 | 0,9770 → 0,9887 | 637,25 → 6,86 | 2,3026 → 2,3026 | 0,0000 → 0,0001 | -20,18 → -20,16 | 0,1 |
+| `bianco_30s` | 30 | 2279,26 → 1920,13 | 0,9788 → 0,9896 | 312,66 → 3,37 | 2,3026 → 2,3026 | 0,0000 → 0,0000 | -20,16 → -20,15 | 0,0 |
+| `bianco_60s` | 60 | 4206,48 → 3835,56 | 0,9799 → 0,9901 | 215,01 → 2,31 | 2,3026 → 2,3026 | 0,0000 → 0,0000 | -20,17 → -20,16 | 0,0 |
+| `bianco_120s` | 120 | 8076,77 → 7680,05 | 0,9808 → 0,9906 | 144,55 → 1,56 | 2,3026 → 2,3026 | 0,0000 → 0,0000 | -20,16 → -20,16 | 0,1 |
+| `seno_1k_3s` | 3 | 750,57 → 557,71 | 0,9870 → 1,0000 | 4198,98 → 45,21 | 0,6925 → 0,6923 | 0,8037 → 0,8042 | -9,40 → -9,03 | 0,0 |
+| `pink_noise.wav` | 3 | 324,07 → 319,27 | 0,9745 → 0,9877 | 2134,55 → 22,98 | 2,3026 → 2,3019 | 0,0000 → 0,0212 | -24,03 → -23,96 | 0,7 |
+| `sine_50hz.wav` | 2 | 324,27 → 318,57 | 0,9864 → 1,0000 | 2178,48 → 23,45 | 0,0000 → 0,0260 | 0,9000 → 0,8992 | -24,25 → -23,09 | 0,2 |
+| `transient_dense.wav` | 4 | 464,09 → 462,62 | 0,7127 → 0,8177 | 4093,34 → 44,07 | 2,3026 → 2,3022 | 0,0000 → 0,0161 | -30,09 → -29,66 | 0,2 |
+| `biofonia_sintetica.wav` | 10 | 122693,53 → 1531,98 | 0,9229 → 0,9347 | 33527,95 → 360,98 | 1,9199 → 0,5368 | 0,3849 → 0,8338 | -31,48 → -31,41 | 43,8 |
+| `silence_digital.wav` | 5 | 0,00 → 0,00 | -0,0000 → 0,0000 | 0,00 → 0,00 | 2,3026 → 0,0000 | 0,0000 → 0,0000 | -240,00 → -240,00 | 0,0 |
+| `silence_low.wav` | 4 | 325,80 → 322,71 | 0,9753 → 0,9881 | 1859,67 → 20,02 | 2,3026 → 2,3001 | 0,0000 → 0,0400 | -74,25 → -74,13 | 0,4 |
+| `multichannel_714.wav` | 2 | 870,62 → 473,16 | 0,9740 → 0,9851 | 22272,34 → 239,80 | 1,6489 → 1,7474 | 0,5729 → 0,5331 | -26,99 → -25,76 | 0,0 |
+
+Su nove brani del corpus golden v1 (da 3 a 150 minuti, field recording e musica acusmatica), ACI fra -0,8 e -3,4 per cento (mediana -1,1), H temporale da +0,008 a +0,010, H totale da +0,005 a +0,007, ADI da ln 10 (saturo su otto brani) a valori fra 1,10 e 2,27, AEI da 0 a valori fra 0,13 e 0,76, rumore di fondo entro 0,6 dB, bande spostate fino a 14,3 punti (mediana 6,4), BI diviso 92,9. Su dodici clip brevi in MP3 (da 4 a 35 s), ACI fino a -38,4 per cento, dove la 0.20.0 gonfiava un blocco finale di tre frame, bande spostate fino a 12,8 punti (mediana 5,1), rumore di fondo fino a +4,1 dB sulla clip di 4 s. Lo Spearman fra motore legacy e motore maad sul corpus golden resta 0,117 per ACI (la differenza è strutturale, il legacy somma su blocchi di 5 s), 0,983 per H e 1,000 per BI, e per ADI passa da 0 a 0,517. Sul brano più lungo (2 ore e 29) la memoria massima resta di circa 13,4 GB; il tempo di livelli, spettro e indici del motore legacy varia fra -15 e +21 per cento, per l'inviluppo di Hilbert. I profili GRM `literature_based` (valori stimati a mano) restano com'erano, e il confronto con un'analisi nuova si sposta con bande e ACI.
+
+### Traduzione e suite (dal 29/11/2026)
 
 - **Traduzione cloud spenta di default.** `translate_transcript` non chiama più `claude -p` senza `SOUNDSCAPE_TRADUZIONE_CLOUD=1`; le trascrizioni restano in originale con `translation_fallback` a vero. La modifica riguarda soltanto la traduzione. L'agente compositivo (attivo di default) riceve ancora fino a 3.000 caratteri di trascrizione e 15 segmenti, e la sintesi dei report usa `claude -p`; per tenere il testo in locale si lancia con `--no-agent`.
 - **Suite intera di nuovo verde.** `test_maybe_go_offline_respects_user_env` passava da sola e cadeva nella suite intera, dove una prova precedente carica CLAP e lascia nell'ambiente il segno `_SOUNDSCAPE_SET_HF_OFFLINE`. La prova parte ora da un ambiente pulito.

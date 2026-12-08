@@ -10,6 +10,7 @@ sopra la tolleranza (default 1e-4) o strutturale. Exit code 0 = parità.
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -51,8 +52,16 @@ def compare(a, b, tol: float, path: str = "") -> list[str]:
             diffs.append(f"{path}: {a!r} vs {b!r}")
         return diffs
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        if abs(float(a) - float(b)) > tol:
-            diffs.append(f"{path}: {a} vs {b} (delta {abs(float(a)-float(b)):.6g})")
+        fa, fb = float(a), float(b)
+        # v0.21.0 (revisione di Astra, rilievo N10). Un valore non finito da
+        # un lato solo è una differenza; prima il confronto con NaN dava
+        # falso e il programma dichiarava parità.
+        if not (math.isfinite(fa) and math.isfinite(fb)):
+            if not (fa == fb or (math.isnan(fa) and math.isnan(fb))):
+                diffs.append(f"{path}: {a} vs {b} (valore non finito)")
+            return diffs
+        if abs(fa - fb) > tol:
+            diffs.append(f"{path}: {a} vs {b} (delta {abs(fa - fb):.6g})")
         return diffs
     if a != b:
         sa, sb = str(a), str(b)

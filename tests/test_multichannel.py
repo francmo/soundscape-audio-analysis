@@ -73,3 +73,17 @@ def test_load_multichannel_no_resample_when_sr_matches(tmp_path):
     # Verifica bit-wise che i dati siano invariati (nessun resample applicato)
     np.testing.assert_array_equal(mc["channels"][0], data[:, 0])
     np.testing.assert_array_equal(mc["channels"][1], data[:, 1])
+
+
+
+def test_canale_muto_senza_banda_dominante():
+    """Rilievo R28 della prova pilota: un canale muto non ha banda dominante.
+    La 0.20.0 prendeva la prima banda a parità di zeri e lo dichiarava
+    Sub-bass."""
+    from scripts.multichannel import analyze_channels
+    sr = 22050
+    t = np.arange(sr) / sr
+    tono = (0.3 * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
+    res = analyze_channels([tono, np.zeros(sr, dtype=np.float32)], sr, "stereo")
+    assert res[0]["dominant_band"] == "Mid"
+    assert res[1]["dominant_band"] is None

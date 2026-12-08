@@ -12,7 +12,11 @@ from .spectral import compute_stft_mean, compute_bands, compute_timbre
 
 
 def analyze_channels(channels: list[np.ndarray], sr: int, layout: str) -> list[dict]:
-    """Esegue analisi tecnica + spettrale (leggera) su ciascun canale."""
+    """Esegue analisi tecnica + spettrale (leggera) su ciascun canale.
+
+    Un canale muto ha banda dominante None (v0.21.0, rilievo R28 della prova
+    pilota: la 0.20.0 prendeva la prima banda a parità di zeri, Sub-bass).
+    """
     results: list[dict] = []
     for idx, ch in enumerate(channels):
         label = channel_label(idx, layout)
@@ -23,7 +27,8 @@ def analyze_channels(channels: list[np.ndarray], sr: int, layout: str) -> list[d
         _S, spectrum, freqs = compute_stft_mean(ch, sr)
         bands = compute_bands(spectrum, freqs, sr)
         timbre = compute_timbre(ch, sr)
-        dominant = max(bands.items(), key=lambda kv: kv[1]["energy_pct"])[0]
+        dominant = (max(bands.items(), key=lambda kv: kv[1]["energy_pct"])[0]
+                    if np.any(ch) else None)
         results.append({
             "index": idx,
             "label": label,
@@ -36,7 +41,12 @@ def analyze_channels(channels: list[np.ndarray], sr: int, layout: str) -> list[d
 
 
 def compare_channels(results: list[dict]) -> dict:
-    """Differenze rilevanti tra canali: dominanza, squilibrio energia, correlazione tra L/R."""
+    """Differenze rilevanti tra canali: canale più forte e più debole, scarto
+    di RMS e di centroide, RMS medio per gruppo di diffusori.
+
+    v0.21.0 (rilievo R27 della prova pilota): il docstring della 0.20.0
+    citava una correlazione fra L e R, che la funzione non ha mai calcolato.
+    """
     active = [r for r in results if not r.get("empty")]
     if not active:
         return {"warning": "nessun canale valido"}

@@ -888,7 +888,7 @@ def _build_multichannel_block(mc: dict, styles) -> list:
             _fmt(lvl.get("peak_dbfs"), "{:+.2f}"),
             _fmt(lvl.get("rms_dbfs"), "{:+.2f}"),
             _fmt(tmb.get("spectral_centroid_hz"), "{:.0f}"),
-            ch.get("dominant_band", ""),
+            ch.get("dominant_band") or "n.d.",
         ])
     story.append(report_styles.styled_table(rows, [30 * mm, 30 * mm, 30 * mm, 35 * mm, 40 * mm], styles))
     comp = mc.get("comparison", {})

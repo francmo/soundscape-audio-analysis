@@ -10,9 +10,19 @@ from .locale_it import categoria_hifi, categoria_densita
 
 
 def compute_stft_mean(y: np.ndarray, sr: int, n_fft: int = config.N_FFT_ANALYSIS, hop: int = config.HOP_LENGTH):
+    """Magnitudine STFT, spettro medio e frequenze.
+
+    Lo spettro medio è la radice della potenza media nel tempo per bin, così
+    il suo quadrato è l'energia media e `compute_bands` somma energie vere.
+    v0.21.0 (rilievi A5 e R19 della prova pilota): fino alla 0.20.0 era la
+    media delle magnitudini, e il suo quadrato sottopesava gli eventi
+    intermittenti rispetto ai suoni continui (un tono presente un quarto del
+    tempo contava un quarto della sua energia). La stessa definizione serve
+    bande, picchi e grafico dello spettro medio.
+    """
     import librosa
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=hop))
-    spectrum = np.mean(S, axis=1)
+    spectrum = np.sqrt(np.mean(S ** 2, axis=1))
     freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     return S, spectrum, freqs
 
@@ -28,12 +38,20 @@ def compute_spectrum_mean(y: np.ndarray, sr: int, n_fft: int = config.N_FFT_ANAL
 
 
 def compute_bands(spectrum: np.ndarray, freqs: np.ndarray, sr: int) -> dict:
-    """Distribuzione energia nelle 7 bande Schafer."""
+    """Distribuzione energia nelle 7 bande Schafer.
+
+    Bande chiuse a sinistra e aperte a destra; la banda che arriva a Nyquist
+    comprende anche il bin a sr/2 (v0.21.0, rilievo A6 della prova pilota:
+    a 22050 Hz il bin a 11025 Hz restava fuori da ogni banda).
+    """
     bands = {}
     total_e = float(np.sum(spectrum ** 2)) + 1e-12
+    nyquist = sr / 2
     for name, lo, hi in config.SCHAFER_BANDS:
-        hi_cap = min(hi, sr / 2)
+        hi_cap = min(hi, nyquist)
         mask = (freqs >= lo) & (freqs < hi_cap)
+        if hi_cap == nyquist and lo < hi_cap:
+            mask |= freqs == nyquist
         e = float(np.sum(spectrum[mask] ** 2))
         bands[name] = {
             "range_hz": [lo, round(hi_cap, 1)],

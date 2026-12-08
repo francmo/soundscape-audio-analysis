@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from tests.conftest import FIXTURES_DIR, ensure_fixtures
 from scripts.io_loader import load_audio_mono
@@ -131,3 +132,37 @@ def test_timbre_spread_flux_discriminate_noise_vs_sine():
     ts = compute_timbre(ys, srs)
     assert tp["spectral_spread_hz"] > ts["spectral_spread_hz"]
     assert tp["spectral_flux"] > ts["spectral_flux"]
+
+
+# =====================================================================
+# v0.21.0: rilievi della prova pilota del 30/11/2026. Ogni prova di questa
+# sezione cade sulla 0.20.0 e passa sulla 0.21.0.
+# =====================================================================
+
+
+def test_bande_energia_dalla_potenza_media():
+    """Rilievi A5 e R19: l'energia di banda è la potenza media nel tempo. Un
+    tono continuo in Bass e un tono di ampiezza doppia presente un quarto del
+    tempo in Mid hanno la stessa energia, quindi la stessa quota. La 0.20.0
+    elevava al quadrato la media delle magnitudini e pesava il tono
+    intermittente un quarto."""
+    sr = 22050
+    t = np.arange(8 * sr) / sr
+    acceso = ((t >= 3.0) & (t < 5.0)).astype(np.float64)
+    y = 0.1 * np.sin(2 * np.pi * 120 * t) + 0.2 * acceso * np.sin(2 * np.pi * 1000 * t)
+    _S, spec, freqs = compute_stft_mean(y.astype(np.float32), sr)
+    bands = compute_bands(spec, freqs, sr)
+    assert bands["Bass"]["energy_pct"] == pytest.approx(50, abs=2)
+    assert bands["Mid"]["energy_pct"] == pytest.approx(50, abs=2)
+
+
+@pytest.mark.parametrize("sr, banda", [(22050, "Brilliance"), (8000, "High-mid")])
+def test_bande_comprendono_il_bin_di_nyquist(sr, banda):
+    """Rilievo A6: la banda che arriva a Nyquist contiene il bin a sr/2, e
+    una sola banda lo contiene. Un segnale alternato (frequenza di Nyquist)
+    sta tutto lì; la 0.20.0 lasciava fuori il bin."""
+    y = (0.5 * (-1.0) ** np.arange(2 * sr)).astype(np.float32)
+    _S, spec, freqs = compute_stft_mean(y, sr)
+    bands = compute_bands(spec, freqs, sr)
+    assert bands[banda]["energy_pct"] > 99
+    assert sum(b["energy_pct"] for b in bands.values()) <= 100.01

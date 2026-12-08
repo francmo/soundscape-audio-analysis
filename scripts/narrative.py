@@ -250,9 +250,14 @@ def _describe_clap(top_tags: list[dict]) -> str:
 
 
 def _classify_bands_dominant(bands: dict) -> str:
+    """Banda con l'energia più alta; «non determinata» senza bande o sul
+    silenzio, dove tutte le quote valgono zero (v0.21.0, revisione di Astra,
+    rilievo R17, come la tabella dei canali)."""
     if not bands:
         return "non determinata"
     dom = max(bands.items(), key=lambda kv: kv[1].get("energy_pct", 0))
+    if not (dom[1].get("energy_pct") or 0) > 0:
+        return "non determinata"
     return dom[0]
 
 

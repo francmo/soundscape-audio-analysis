@@ -146,6 +146,10 @@ def top_peaks(spectrum: np.ndarray, freqs: np.ndarray, k: int = 5, dedup_hz: flo
     seen: list[float] = []
     out: list[dict] = []
     for i in idx_sorted:
+        if not smooth[i] > 0:
+            # v0.21.0 (revisione di Astra, rilievo R03): sul silenzio, o
+            # finiti i bin con energia, nessun picco di magnitudine zero.
+            break
         f = float(freqs[i])
         if any(abs(f - s) < dedup_hz for s in seen):
             continue

@@ -228,3 +228,34 @@ def test_spettro_medio_uguale_alla_radice_della_potenza_media():
     S, spec, _f = compute_stft_mean(y, sr)
     diretto = np.sqrt(np.mean(S.astype(np.float64) ** 2, axis=1))
     np.testing.assert_allclose(spec, diretto, rtol=1e-5)
+
+
+
+def test_top_peaks_vuoto_sul_silenzio():
+    """Revisione di Astra sulla 0.21.0, rilievo R03: sul silenzio la lista
+    dei picchi è vuota; la prima stesura restituiva cinque frequenze di
+    magnitudine zero."""
+    freqs = np.arange(2049) * (22050 / 4096)
+    assert top_peaks(np.zeros(freqs.size), freqs, k=5) == []
+
+
+def test_banda_dominante_non_determinata_sul_silenzio():
+    """Revisione di Astra, rilievo R17: con tutte le quote a zero la
+    narrativa dice «non determinata», come la tabella dei canali dice n.d.;
+    prima prendeva la prima banda, Sub-bass."""
+    from scripts.narrative import _classify_bands_dominant
+    muto = {nome: {"energy_pct": 0.0} for nome in ("Sub-bass", "Bass", "Mid")}
+    assert _classify_bands_dominant(muto) == "non determinata"
+    assert _classify_bands_dominant({"Sub-bass": {"energy_pct": 0.0},
+                                     "Mid": {"energy_pct": 3.0}}) == "Mid"
+
+
+def test_spectral_summary_allarme_su_un_segnale_dominato_dalle_basse():
+    """Revisione di Astra, rilievo R26: oltre al caso negativo sul rumore
+    rosa, spectral_summary deve portare l'allarme su un segnale dominato
+    dalle basse (seno a 40 Hz)."""
+    sr = 22050
+    t = np.arange(3 * sr) / sr
+    y = (0.5 * np.sin(2 * np.pi * 40 * t)).astype(np.float32)
+    out = spectral_summary(y, sr, 3.0)
+    assert out["bands_schafer_alert"] is not None

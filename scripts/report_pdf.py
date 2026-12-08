@@ -1641,7 +1641,10 @@ def _corpus_metadata_table(
     def dom_band(bands: dict) -> str:
         if not bands:
             return "?"
-        return max(bands.items(), key=lambda kv: kv[1].get("energy_pct", 0))[0]
+        dom = max(bands.items(), key=lambda kv: kv[1].get("energy_pct", 0))
+        # v0.21.0 (revisione di Astra, rilievo R17): sul silenzio tutte le
+        # quote valgono zero, «n.d.» come nella tabella dei canali.
+        return dom[0] if (dom[1].get("energy_pct") or 0) > 0 else "n.d."
 
     for s in summaries:
         meta = s.get("metadata", {})

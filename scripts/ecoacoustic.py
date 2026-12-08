@@ -26,9 +26,21 @@ def compute_aci(
 ) -> float:
     """Acoustic Complexity Index (Pieretti et al. 2011).
 
-    Somma della variazione assoluta del contenuto spettrale tra frame
-    successivi, normalizzata. Valori alti indicano complessità spettro-temporale
-    (es. canti di uccelli), valori bassi rumore costante.
+    Per ogni bin della banda e per ogni blocco di `j_seconds`, somma delle
+    differenze assolute fra frame successivi divisa per la somma di tutti i
+    frame del blocco; l'indice è la somma su bin e blocchi. Valori alti
+    indicano complessità spettro-temporale (es. canti di uccelli), valori
+    bassi rumore costante.
+
+    v0.21.0 (rilievi A12 e R10 della prova pilota): il denominatore comprende
+    tutti i frame del blocco, come Pieretti 2011, `acoustic_complexity_index`
+    di scikit-maad e `acoustic_complexity` di soundecology; fino alla 0.20.0
+    escludeva l'ultimo, e su un bin muto in tutto il blocco tranne l'ultimo
+    frame il rapporto esplodeva (silenzio digitale, dissolvenze). Si sommano i
+    soli blocchi interi, come soundecology, perché un blocco finale di due o
+    tre frame pesava quanto un blocco intero; un file più corto di un blocco
+    fa un blocco unico con tutti i frame. Ogni blocco vale al massimo due per
+    bin, perché |a - b| <= a + b.
     """
     import librosa
     hop = n_fft // 2
@@ -39,16 +51,20 @@ def compute_aci(
         return 0.0
     Sb = S[band_mask, :]
 
-    frames_per_j = max(int(j_seconds * sr / hop), 2)
     n_frames = Sb.shape[1]
+    if n_frames < 2:
+        return 0.0
+    frames_per_j = max(int(j_seconds * sr / hop), 2)
+    n_blocks = n_frames // frames_per_j
+    if n_blocks == 0:
+        bounds = [(0, n_frames)]
+    else:
+        bounds = [(k * frames_per_j, (k + 1) * frames_per_j) for k in range(n_blocks)]
     aci_total = 0.0
-    for start in range(0, n_frames, frames_per_j):
-        end = min(start + frames_per_j, n_frames)
+    for start, end in bounds:
         block = Sb[:, start:end]
-        if block.shape[1] < 2:
-            continue
         diff = np.abs(np.diff(block, axis=1))
-        sums = np.sum(block[:, :-1], axis=1) + 1e-12
+        sums = np.sum(block, axis=1) + 1e-12
         D = np.sum(diff, axis=1)
         aci_total += float(np.sum(D / sums))
     return round(aci_total, 2)

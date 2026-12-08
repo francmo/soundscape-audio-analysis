@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from tests.conftest import FIXTURES_DIR, ensure_fixtures
 from scripts.io_loader import load_audio_mono
@@ -64,3 +65,57 @@ def test_ndsi_caveat_absent_on_low_ndsi():
     classifier = {"top_global": [{"name": "Water", "score": 0.5}]}
     out = ndsi_water_caveat(nd, classifier)
     assert "caveat" not in out
+
+
+# =====================================================================
+# v0.21.0: rilievi della prova pilota del 30/11/2026. Ogni prova di questa
+# sezione cade sulla 0.20.0 e passa sulla 0.21.0.
+# =====================================================================
+
+SR = 22050
+
+
+def _rumore(secondi: float, seme: int = 1) -> np.ndarray:
+    rng = np.random.default_rng(seme)
+    return (rng.standard_normal(int(secondi * SR)) * 0.1).astype(np.float32)
+
+
+def _magnitudini_banda(y, sr, lo=2000, hi=8000, n_fft=2048):
+    import librosa
+    S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
+    f = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
+    return S[(f >= lo) & (f <= hi), :]
+
+
+def test_aci_un_blocco_coincide_con_scikit_maad():
+    """Rilievi A12 e R10: su un blocco solo l'ACI coincide con
+    acoustic_complexity_index di scikit-maad sulla stessa matrice di
+    magnitudini, che divide per la somma di tutti i frame (Pieretti 2011).
+    La 0.20.0 escludeva l'ultimo frame dal denominatore."""
+    from maad.features import acoustic_complexity_index
+    y = _rumore(10)
+    ref = float(acoustic_complexity_index(_magnitudini_banda(y, SR))[2])
+    assert compute_aci(y, SR, j_seconds=60.0) == pytest.approx(ref, rel=1e-4)
+
+
+def test_aci_somma_i_soli_blocchi_interi():
+    """Come soundecology: 10 s di rumore fanno due blocchi interi da 5 s e
+    due frame avanzati, che restano fuori. La 0.20.0 sommava anche il blocco
+    di due frame."""
+    from maad.features import acoustic_complexity_index
+    y = _rumore(10)
+    Sb = _magnitudini_banda(y, SR)
+    fpj = int(5.0 * SR / 1024)
+    ref = sum(float(acoustic_complexity_index(Sb[:, k * fpj:(k + 1) * fpj])[2])
+              for k in range(Sb.shape[1] // fpj))
+    assert compute_aci(y, SR) == pytest.approx(ref, rel=1e-4)
+
+
+def test_aci_entro_il_limite_teorico_sul_silenzio_digitale():
+    """Ogni blocco vale al massimo due per bin, perché |a - b| <= a + b.
+    Sulla fixture con silenzio digitale fra i richiami la 0.20.0 superava
+    il limite dividendo per quasi zero."""
+    y, sr = load_audio_mono(FIXTURES_DIR / "biofonia_sintetica.wav")
+    Sb = _magnitudini_banda(y, sr)
+    n_blocchi = max(Sb.shape[1] // int(5.0 * sr / 1024), 1)
+    assert compute_aci(y, sr) <= 2 * Sb.shape[0] * n_blocchi

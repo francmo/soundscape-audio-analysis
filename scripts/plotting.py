@@ -295,7 +295,7 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
       larghezza del bin in kHz (circa 538)
     - ADI: da `adi_aei` (modalità estesa), diviso per 3; 0.5 se mancante.
       v0.21.1 (passata di Argon sulla 0.21.0, rilievo R04, e revisione di
-      Astra, rilievo N03): fino alla 0.21.0 il radar leggeva la chiave
+      Astra, rilievo N03). Fino alla 0.21.0 il radar leggeva la chiave
       `adi`, assente dal summary, e l'asse usciva sempre «n.d.»; ADI 0 resta
       un valore, distinto dal dato mancante. L'etichetta del BI porta dB·kHz
       quando il summary lo dichiara.

@@ -40,9 +40,12 @@ def compute_aci(
     durano `j_seconds`; l'ultimo blocco parziale conta da solo se dura almeno
     metà blocco, altrimenti si unisce al precedente (decisione dell'08/12/2026,
     al posto dei soli blocchi interi di soundecology, che su un file di 8 s
-    lasciavano fuori gli ultimi 3 s). Così tutto l'audio entra nel calcolo e
-    nessun blocco resta di due o tre frame, che pesavano quanto un blocco
-    intero. Un file più corto di un blocco fa un blocco unico. Ogni blocco
+    lasciavano fuori gli ultimi 3 s). Così tutto l'audio entra nel calcolo e,
+    coi blocchi di serie da 5 s (107 frame a 22050 Hz), nessun blocco resta
+    di pochi frame, che pesavano quanto un blocco intero. Un blocco ha
+    sempre almeno due frame (v0.21.1, passata di Argon, rilievo R13), quindi
+    con blocchi brevi un frame di resto si unisce al blocco precedente. Un
+    file più corto di un blocco fa un blocco unico. Ogni blocco
     vale al massimo due per bin, perché |a - b| <= a + b. Il rapporto si
     calcola sui soli bin con somma positiva, senza un epsilon nel
     denominatore, così il valore non dipende dal guadagno (revisione di
@@ -238,7 +241,7 @@ def _segnale_analitico(y: np.ndarray) -> np.ndarray:
     corso misurati, e di più sui segnali sintetici a lunghezza dispari con
     l'energia concentrata o ai bordi (3,5e-2 su un impulso isolato, 1,4e-3
     su una rampa di un secondo). v0.21.1 (passata di Argon sulla 0.21.0,
-    rilievi R06 e R15): la 0.21.0 usava la lunghezza veloce a ogni durata.
+    rilievi R06 e R15). La 0.21.0 usava la lunghezza veloce a ogni durata.
     Si parte dalla FFT reale e si scrive lo spettro analitico senza copie
     intermedie; in singola precisione se l'ingresso è float32, come lo
     carica la pipeline.
@@ -309,9 +312,10 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
     H_t_norm = _entropia_temporale_hilbert(y)
 
     # Entropia spettrale (PSD media normalizzata). v0.21.1 (passata di Argon
-    # sulla 0.21.0, rilievo R14): sui soli bin con potenza positiva e senza
-    # le costanti 1e-12, che spostavano Hf sui segnali molto attenuati e sul
-    # silenzio davano -0,0; 0 sulla PSD nulla.
+    # sulla 0.21.0, rilievo R14). Si calcola sui soli bin con potenza
+    # positiva e senza le costanti 1e-12, che spostavano Hf sui segnali
+    # attenuati (verificato fino a guadagno 1e-7) e sul silenzio davano -0,0;
+    # sulla PSD nulla vale 0.
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
     psd = np.mean(S ** 2, axis=1, dtype=np.float64)
     psd_sum = float(np.sum(psd))

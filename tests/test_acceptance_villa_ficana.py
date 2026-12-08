@@ -22,12 +22,11 @@ from scripts.semantic import precheck_loudness
 
 
 def _villa_ficana_dir():
+    # v0.21.1 (revisione di Astra sulla 0.21.1, rilievo N06). La cartella
+    # dei file si passa solo con VILLA_FICANA_DIR; il ripiego su un percorso
+    # locale esponeva una cartella personale nel repository pubblico.
     p = os.environ.get("VILLA_FICANA_DIR")
     if not p:
-        # Fallback al path noto dal contesto del progetto
-        default = Path("/Users/francescomariano/Downloads/File Per Soundmapping Borgo Santa Croce- Villa Ficana")
-        if default.exists():
-            return default
         pytest.skip("Variabile VILLA_FICANA_DIR non impostata")
     return Path(p)
 

@@ -363,6 +363,7 @@ def test_entropia_senza_zero_negativo_e_spettrale_indipendente_dal_guadagno():
     segnali molto attenuati (h_total 0,9777 contro 0,9883 a guadagno 1e-7)."""
     import math
     muto = compute_entropy_h(np.zeros(SR, dtype=np.float32), SR)
+    assert muto["h_total"] == 0.0 and muto["h_spectral"] == 0.0
     assert math.copysign(1.0, muto["h_total"]) == 1.0
     assert math.copysign(1.0, muto["h_spectral"]) == 1.0
     y = (np.random.default_rng(3).standard_normal(10 * SR) * 0.1).astype(np.float32)
@@ -370,3 +371,42 @@ def test_entropia_senza_zero_negativo_e_spettrale_indipendente_dal_guadagno():
     basso = compute_entropy_h(y * np.float32(1e-7), SR)
     assert basso["h_spectral"] == pytest.approx(pieno["h_spectral"], abs=1e-4)
     assert basso["h_total"] == pytest.approx(pieno["h_total"], abs=1e-4)
+
+
+@pytest.mark.parametrize("n, ramo", [(4999, "esatto"), (5003, "veloce")])
+def test_entropia_temporale_ai_due_lati_della_soglia(monkeypatch, n, ramo):
+    """Revisione di Astra sulla 0.21.1, rilievo R06. Con la soglia abbassata
+    a 4999 campioni, un impulso a 4999 campioni usa la lunghezza esatta e
+    coincide con scipy.signal.hilbert; a 5003 campioni usa la lunghezza
+    veloce (5040) e coincide con hilbert(y, N=5040) troncato, che sull'impulso
+    si scosta dal calcolo esatto. Un ritorno alla lunghezza esatta a ogni
+    durata, o alla lunghezza veloce a ogni durata, fa cadere un caso."""
+    from scipy import fft as sp_fft
+    from scipy.signal import hilbert
+    import scripts.ecoacoustic as eco
+    monkeypatch.setattr(eco, "HILBERT_LUNGHEZZA_ESATTA", 4999)
+    y = np.zeros(n)
+    y[n // 3] = 1.0
+    esatto = _entropia_riferimento(np.abs(hilbert(y)))
+    veloce = _entropia_riferimento(np.abs(hilbert(y, N=sp_fft.next_fast_len(n))[:n]))
+    valore = eco._entropia_temporale_hilbert(y)
+    if ramo == "esatto":
+        assert valore == pytest.approx(esatto, abs=1e-9)
+    else:
+        assert abs(veloce - esatto) > 1e-3
+        assert valore == pytest.approx(veloce, abs=1e-9)
+
+
+# Prova di guardia della stessa revisione, che passa anche sulla 0.21.0.
+
+def test_entropia_temporale_in_float32_alla_lunghezza_esatta():
+    """Prova di guardia (revisione di Astra sulla 0.21.1, rilievo R06). Il
+    segnale della pipeline è float32 e il calcolo resta in singola
+    precisione; su un rumore a lunghezza dispari l'entropia coincide con
+    scipy.signal.hilbert in doppia precisione entro 1e-6."""
+    from scipy.signal import hilbert
+    from scripts.ecoacoustic import _entropia_temporale_hilbert
+    y = (np.random.default_rng(4).standard_normal(22051) * 0.1).astype(np.float32)
+    rif = _entropia_riferimento(np.abs(hilbert(y.astype(np.float64))))
+    assert _entropia_temporale_hilbert(y) == pytest.approx(rif, abs=1e-6)
+

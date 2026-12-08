@@ -60,6 +60,10 @@ def test_onset_density_label_media_e_densa():
     from scripts.locale_it import DENSITA_EVENTI
     assert o1["density_label"] == DENSITA_EVENTI["media"]
     assert o2["density_label"] == DENSITA_EVENTI["densa"]
+    # Revisione di Astra sulla 0.21.1, rilievo R16. Anche la parola che il
+    # lettore vede, perché uno scambio dei testi nel dizionario passerebbe.
+    assert o1["density_label"].startswith("media")
+    assert o2["density_label"].startswith("densa")
 
 
 # =====================================================================

@@ -291,26 +291,38 @@ def compute_adi_aei(
 ) -> dict:
     """ADI e AEI (Villanueva-Rivera et al. 2011).
 
-    Divide lo spettro in bande da freq_step Hz, calcola per ognuna la frazione
-    di energia sopra db_threshold rispetto al massimo, applica entropia di
-    Shannon (ADI) e indice di Gini (AEI).
+    Divide lo spettro in bande intere da freq_step Hz fino a max_freq; per
+    ogni banda calcola la frazione di celle tempo-frequenza dello
+    spettrogramma sopra db_threshold rispetto alla cella più forte, poi
+    applica alle frazioni l'entropia di Shannon (ADI) e l'indice di Gini
+    (AEI).
+
+    v0.21.0 (rilievi R20, A18, R21 e A19 della prova pilota): le frazioni
+    contano le celle tempo-frequenza, come Villanueva-Rivera 2011,
+    soundecology (`acoustic_diversity`) e scikit-maad; fino alla 0.20.0
+    contavano i bin dello spettro medio, che perde l'occupazione nel tempo e
+    satura sulle sorgenti a banda larga. Sul silenzio digitale ADI e AEI
+    valgono 0, dove la 0.20.0 dava il massimo (ln 10). Si usano le sole
+    bande intere fino a max_freq, come soundecology e come `bands_count` del
+    motore maad. La soglia si applica in lineare sulla magnitudine
+    (20 log10), senza costruire lo spettrogramma in dB.
     """
     import librosa
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
-    spec_db = 10 * np.log10(np.mean(S ** 2, axis=1) + 1e-12)
-    spec_db = spec_db - np.max(spec_db)
     freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     max_f = min(max_freq, sr / 2)
-    band_edges = np.arange(0, max_f + freq_step, freq_step)
+    n_bands = int(max_f // freq_step)
+    s_max = float(S.max()) if S.size else 0.0
+    soglia = s_max * 10 ** (db_threshold / 20.0)
     proportions = []
-    for lo, hi in zip(band_edges[:-1], band_edges[1:]):
-        mask = (freqs >= lo) & (freqs < hi)
-        if not mask.any():
+    for k in range(n_bands):
+        lo, hi = k * freq_step, (k + 1) * freq_step
+        idx = np.nonzero((freqs >= lo) & (freqs < hi))[0]
+        if s_max <= 0 or not idx.size:
             proportions.append(0.0)
             continue
-        above = np.sum(spec_db[mask] > db_threshold)
-        total = mask.sum()
-        proportions.append(above / max(total, 1))
+        celle = S[idx[0]:idx[-1] + 1, :]
+        proportions.append(np.count_nonzero(celle > soglia) / celle.size)
 
     p = np.array(proportions)
     p_sum = p.sum() + 1e-12

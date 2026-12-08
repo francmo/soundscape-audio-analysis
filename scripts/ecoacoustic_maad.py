@@ -197,6 +197,16 @@ def compute_adi_aei(y: np.ndarray, sr: int,
     from maad.features import acoustic_diversity_index, acoustic_eveness_index
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
     max_f = float(min(max_freq, sr / 2))
+    if _is_silent(Sxx):
+        # v0.21.0 (rilievi A18 e R21): sul silenzio maad dà il massimo di ADI
+        # (ln 10) come faceva il legacy; nessuna banda è occupata, quindi 0.
+        return {
+            "adi": 0.0,
+            "aei": 0.0,
+            "bands_count": int(max_f // freq_step),
+            "freq_step_hz": freq_step,
+            "db_threshold": db_threshold,
+        }
     adi = acoustic_diversity_index(
         Sxx, fn,
         fmax=max_f,

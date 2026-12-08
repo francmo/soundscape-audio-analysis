@@ -150,3 +150,53 @@ def test_entropia_finita_su_un_campione():
     log2(1) = 0 e dava NaN."""
     h = compute_entropy_h(np.array([0.3], dtype=np.float32), SR)
     assert all(np.isfinite(v) for v in h.values())
+
+
+def test_adi_conta_le_celle_tempo_frequenza():
+    """Rilievo R20: ADI e AEI contano, per banda, le celle tempo-frequenza
+    sopra soglia (Villanueva-Rivera 2011, soundecology), e coincidono con
+    acoustic_diversity_index e acoustic_eveness_index di scikit-maad sulla
+    stessa matrice di magnitudini. Segnale con due toni centrati su un bin, a
+    3,5 kHz sempre presente e a 1,5 kHz per un quarto del tempo, con rampe
+    che tengono vuote le altre bande (maad conta due volte il bin di confine
+    fra bande vicine, qui senza energia). La 0.20.0 contava i bin dello
+    spettro medio, dove i due toni pesano quasi uguale."""
+    import librosa
+    from maad.features import acoustic_diversity_index, acoustic_eveness_index
+    from scripts.ecoacoustic import compute_adi_aei
+    t = np.arange(8 * SR) / SR
+
+    def rampa(a, b, r):
+        g = np.minimum(np.clip((t - a) / r, 0, 1), np.clip((b - t) / r, 0, 1))
+        return 0.5 - 0.5 * np.cos(np.pi * g)
+
+    f_sempre, f_quarto = 325 * SR / 2048, 139 * SR / 2048
+    y = rampa(0, 8, 0.05) * (0.3 * np.sin(2 * np.pi * f_sempre * t)
+                             + 0.3 * rampa(3, 5, 0.02) * np.sin(2 * np.pi * f_quarto * t))
+    y = y.astype(np.float32)
+    S = np.abs(librosa.stft(y, n_fft=2048, hop_length=1024))
+    f = librosa.fft_frequencies(sr=SR, n_fft=2048)
+    rif_adi = float(acoustic_diversity_index(S, f, fmax=10000, bin_step=1000, dB_threshold=-50))
+    rif_aei = float(acoustic_eveness_index(S, f, fmax=10000, bin_step=1000, dB_threshold=-50))
+    res = compute_adi_aei(y, SR)
+    assert res["adi"] == pytest.approx(rif_adi, abs=1e-3)
+    assert res["aei"] == pytest.approx(rif_aei, abs=1e-3)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_adi_aei_nulli_sul_silenzio_digitale(backend):
+    """Rilievi A18 e R21: sul silenzio digitale nessuna banda è occupata,
+    quindi ADI e AEI valgono 0. La 0.20.0 normalizzava sul massimo, zero, e
+    dava il massimo di ADI (ln 10) in tutti e due i motori."""
+    zeri = np.zeros(2 * SR, dtype=np.float32)
+    res = ecoacoustic_summary(zeri, SR, extended=True, backend=backend)["adi_aei"]
+    assert res["adi"] == 0.0
+    assert res["aei"] == 0.0
+
+
+def test_adi_solo_bande_intere_fino_a_max_freq():
+    """Rilievo A19: con max_freq 2500 le bande intere da 1000 Hz sono due,
+    come in soundecology e nel motore maad. La 0.20.0 ne aggiungeva una
+    terza fino a 3000 Hz, oltre max_freq."""
+    from scripts.ecoacoustic import compute_adi_aei
+    assert compute_adi_aei(_rumore(3), SR, max_freq=2500)["bands_count"] == 2

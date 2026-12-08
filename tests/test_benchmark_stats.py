@@ -43,3 +43,23 @@ def test_paired_ttest_too_few():
     pt = bs.paired_ttest([50], [60])
     assert pt.significant is False
     assert pt.n == 1
+
+
+def test_paired_ttest_peggioramento_non_significativo():
+    """Rilievi A23 e R23 della prova pilota: «significant» vale solo per un
+    miglioramento. Un peggioramento di circa 20 punti su sei tracce, netto
+    per il t-test bilaterale, resta False; la 0.20.0 dava True."""
+    pt = bs.paired_ttest([60, 62, 58, 65, 61, 59], [40, 45, 38, 47, 41, 36])
+    assert pt.mean_diff < 0
+    assert pt.p < 0.05
+    assert pt.significant is False
+
+
+def test_paired_ttest_differenze_costanti_con_arrotondamento():
+    """Rilievo R24: differenze costanti a meno dell'arrotondamento in virgola
+    mobile hanno deviazione trascurabile, quindi t nullo e nessuna
+    significatività. La 0.20.0 confrontava la deviazione con lo zero esatto
+    e dava t dell'ordine di 1e15."""
+    pt = bs.paired_ttest([0.1, 0.2, 0.3], [0.4, 0.5, 0.6])
+    assert pt.t == 0.0
+    assert pt.significant is False

@@ -56,7 +56,15 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
     """Paired t-test fra due versioni, accoppiato per traccia (new vs old).
 
     `old` e `new` sono liste di score per-traccia nello STESSO ordine. Restituisce
-    t, p, gradi di liberta, Cohen's d_z e se il miglioramento e significativo.
+    t, p bilaterale, gradi di liberta, Cohen's d_z e se il miglioramento e
+    significativo.
+
+    v0.21.0 (rilievi A23, R23 e R24 della prova pilota): `significant` vale
+    solo per un miglioramento, media delle differenze positiva con p sotto
+    alpha; la 0.20.0 dava True anche a un peggioramento netto. Una deviazione
+    delle differenze trascurabile rispetto alla loro media (differenze
+    costanti a meno dell'arrotondamento) conta come nulla, dove la 0.20.0
+    dava t dell'ordine di 1e15.
     """
     a = [float(x) for x in old]
     b = [float(x) for x in new]
@@ -65,7 +73,7 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
     diffs = [bi - ai for ai, bi in zip(a, b)]
     md = mean(diffs)
     sdd = stdev(diffs) if len(diffs) > 1 else 0.0
-    if sdd == 0.0:
+    if sdd <= 1e-12 * max(1.0, abs(md)):
         # nessuna varianza nelle differenze: t non definito, nessuna significativita
         return PairedTest(len(a), round(md, 4), 0.0, 1.0, len(a) - 1, 0.0, False)
     from scipy import stats
@@ -76,7 +84,7 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
         return PairedTest(len(a), round(md, 4), 0.0, 1.0, len(a) - 1, 0.0, False)
     dz = md / sdd
     return PairedTest(len(a), round(md, 4), round(t, 4), round(p, 5),
-                      len(a) - 1, round(dz, 4), bool(p < alpha))
+                      len(a) - 1, round(dz, 4), bool(md > 0 and p < alpha))
 
 
 def to_dict(obj) -> dict:

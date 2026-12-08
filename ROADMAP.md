@@ -112,27 +112,51 @@ commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
 Una prova pilota di revisione del codice (30/11/2026), con difetti piantati
 in una copia e rilievi falsi mescolati ai veri, ha lasciato 26 rilievi
 fondati sulla v0.20.0, emersi da due modelli linguistici di fornitori
-diversi e verificati uno per uno sul codice: 17 su codice e docstring, 9
-sulle prove. La v0.21.0 li corregge tutti, ciascuno con una prova che cade
-sulla v0.20.0 e passa sulla v0.21.0; le nove prove rafforzate sono
-verificate con un mutante mirato che la prova vecchia lasciava passare.
-Cambiano i valori di ACI, entropia temporale, energia delle bande, ADI e
-AEI, BI (scala in dB·kHz) e rumore di fondo sui file corti; tabelle prima e
-dopo nel CHANGELOG.
+diversi e verificati uno per uno sul codice, 17 su codice e docstring e 9
+sulle prove. La v0.21.0 li corregge tutti. Le 15 correzioni del calcolo
+hanno 21 casi di prova nuovi, che cadono sulla v0.20.0 e passano sulla
+v0.21.0; le 2 correzioni dei docstring si controllano a lettura; le 9 prove
+rafforzate cadono ciascuna su un mutante mirato che la prova vecchia
+lasciava passare. Cambiano i valori di ACI, entropia temporale, energia
+delle bande, ADI e AEI, BI (scala in dB·kHz) e rumore di fondo sui file
+corti; tabelle prima e dopo nel CHANGELOG.
+
+Una revisione di Astra sul diff (08/12/2026, lotto V021, 42 rilievi) ha
+trovato regressioni della prima stesura, corrette prima del tag. Erano
+l'entropia di Hilbert a blocchi, che su un impulso isolato tagliava le code
+del segnale analitico, e le soglie in dB·kHz applicate anche ai summary
+precedenti e al motore maad, oltre alla coda del segnale nel rumore di
+fondo, ai pesi di DC e Nyquist nelle bande, alla memoria dello spettro
+medio, all'aggregato di tabulate fra versioni diverse e all'indipendenza dal
+guadagno di ACI e ADI. Argon non ha potuto rivedere il diff (due lanci senza
+esito, letture con un percorso costruito male negate dalla CLI).
 
 Il piano statistico slitta di nuovo, da v0.21-v0.24 a v0.22-v0.25
 (rinumerazione dell'08/12/2026).
 
-Restano per una v0.21.x, trovati durante il lavoro e fuori dai 26 rilievi:
+Restano per una v0.21.x, fuori dai 26 rilievi, i punti trovati durante il
+lavoro e quelli della revisione di Astra su codice preesistente.
 
-- il radar ecoacustico legge `eco["adi"]`, chiave assente (ADI sta in
-  `adi_aei`), quindi l'asse ADI esce sempre «n.d.»;
-- il wrapper maad passa una densità di potenza al modo «soundecology» di
-  `bioacoustics_index`, che la converte con 20·log10 come un'ampiezza (dB
-  raddoppiati, rapporto costante 5,38 fra i due motori nella parità di
-  aprile);
-- clipping, picco e DC offset misurati sul downmix a 22050 Hz (audit di
-  giugno 2026).
+- Il radar ecoacustico legge `eco["adi"]`, chiave assente (ADI sta in
+  `adi_aei`), quindi l'asse ADI esce sempre «n.d.», e un ADI uguale a zero
+  segue lo stesso ramo del dato mancante (Astra N03).
+- Il commento del radar nel PDF ignora il gate di dominio e il caveat
+  sull'acqua, che la tabella degli indici riporta (Astra N04).
+- Il wrapper maad passa una densità di potenza al modo «soundecology» di
+  `bioacoustics_index` e ad `acoustic_diversity_index`, che la convertono
+  con 20·log10 come un'ampiezza (dB raddoppiati, rapporto costante 5,38 fra
+  i due motori nella parità di aprile; Astra R11); il wrapper passa a maad
+  `fmax` intero mentre `bands_count` conta le sole bande intere (Astra R09);
+  su un ingresso di un campione il motore maad chiede lo spettrogramma prima
+  di ogni guardia (Astra R07).
+- `paired_ttest` con liste di lunghezze diverse restituisce p 1 come un
+  confronto valido non significativo (Astra R10); `compute_adi_aei` accetta
+  una soglia non finita (Astra N10).
+- `report-cmd` conta nei metadati anche i file falliti e riusa una cache con
+  la sola chiave della versione (Astra N12); i profili `audio_derived` non
+  portano la versione del calcolo (Astra N11).
+- Clipping, picco e DC offset misurati sul downmix a 22050 Hz (audit di
+  giugno 2026, confermato da Astra).
 
 ### Addendum 14/08/2026 - caso heritage, radio religiose (v0.20.0 SHIPPATA il 25/08)
 

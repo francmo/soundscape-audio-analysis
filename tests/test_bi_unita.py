@@ -80,7 +80,7 @@ def test_tabulate_non_mescola_le_versioni(tmp_path, capsys):
     (cartella / "a_summary.json").write_text(json.dumps(vecchio), encoding="utf-8")
     (cartella / "b_summary.json").write_text(json.dumps(nuovo), encoding="utf-8")
     out = run_tabulate(tmp_path / "corpus", group_by_parent=True)
-    assert "versioni o motori diversi" in capsys.readouterr().out
+    assert "una riga per serie" in capsys.readouterr().out
     righe = list(csv.DictReader(open(out["gruppi"], encoding="utf-8")))
     per_versione = {r["versione"]: float(r["bi"]) for r in righe}
     assert per_versione == {"0.20": 2134.55, "0.21": 22.98}
@@ -130,6 +130,31 @@ def test_tabulate_separa_le_scale_del_bi_e_scarta_i_non_finiti(tmp_path):
     righe = list(csv.DictReader(open(out["gruppi"], encoding="utf-8")))
     per_scala = {r["bi_unita"]: float(r["bi"]) for r in righe}
     assert per_scala == {"dB·kHz": 22.98, "scikit-maad, soundecology": 111.62}
+
+
+def test_tabulate_separa_le_revisioni_del_calcolo_della_stessa_minor(tmp_path):
+    """Rilievi R02 e R02-b di Astra sulla 0.21.1. 0.21.0 e 0.21.1 hanno la
+    stessa minor e valori diversi nei casi limite (BI maad 0 e 111,62 a
+    guadagno 1e-7); stavano nella stessa serie, con una mediana di 55,81.
+    Le colonne nuove stanno in coda a quelle della 0.21.0."""
+    base = {"metadata": {"duration_s": 3.0}, "technical": {}, "spectral": {},
+            "semantic": {}, "clap": {}}
+    cartella = tmp_path / "corpus" / "sessione"
+    cartella.mkdir(parents=True)
+    eco = {"bi_unit": "scikit-maad, soundecology", "backend_used": "maad"}
+    vecchio = dict(base, version="0.21.0", ecoacoustic=dict(eco, bi=0.0))
+    nuovo = dict(base, version="0.21.1", calc_revision="0.21.1", ecoacoustic=dict(eco, bi=111.62))
+    (cartella / "a_summary.json").write_text(json.dumps(vecchio), encoding="utf-8")
+    (cartella / "b_summary.json").write_text(json.dumps(nuovo), encoding="utf-8")
+    out = run_tabulate(tmp_path / "corpus", group_by_parent=True)
+    with open(out["gruppi"], encoding="utf-8") as fh:
+        testa = next(csv.reader(fh))
+    assert testa[:4] == ["gruppo", "versione", "motore", "campioni"]
+    assert testa[-2:] == ["bi_unita", "revisione_calcolo"]
+    righe = list(csv.DictReader(open(out["gruppi"], encoding="utf-8")))
+    assert len(righe) == 2
+    per_revisione = {r["revisione_calcolo"]: (float(r["bi"]), int(r["campioni"])) for r in righe}
+    assert per_revisione == {"0.21.0": (0.0, 1), "0.21.1": (111.62, 1)}
 
 
 def test_radar_dichiara_la_scala_del_bi_e_legge_adi_dal_summary(tmp_path, monkeypatch):

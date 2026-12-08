@@ -25,14 +25,19 @@ CAMPI_NUMERICI = [
 ]
 
 
-def _serie(riga: dict) -> tuple[str, str, str]:
-    """Versione minore della skill, motore ecoacustico e scala del BI di una
-    riga. v0.21.1 (passata di Argon sulla 0.21.0, rilievo R02). La scala del
-    BI entra nella chiave perché un summary senza motore dichiarato,
-    prodotto fuori dalla CLI, mescolava le due scale nella stessa serie."""
+def _serie(riga: dict) -> tuple[str, str, str, str]:
+    """Versione minore della skill, motore ecoacustico, scala del BI e
+    revisione del calcolo di una riga. v0.21.1 (passata di Argon sulla
+    0.21.0, rilievo R02): la scala del BI entra nella chiave perché un
+    summary senza motore dichiarato, prodotto fuori dalla CLI, mescolava le
+    due scale nella stessa serie. Revisione di Astra sulla 0.21.1, rilievo
+    R02: anche la revisione del calcolo, perché 0.21.0 e 0.21.1 hanno la
+    stessa minor e valori diversi nei casi limite; nei summary precedenti
+    alla 0.21.1 vale la loro versione."""
     versione = str(riga.get("skill_version") or "")
     minore = ".".join(versione.split(".")[:2]) if versione else ""
-    return minore, str(riga.get("eco_motore") or ""), str(riga.get("bi_unita") or "")
+    return (minore, str(riga.get("eco_motore") or ""), str(riga.get("bi_unita") or ""),
+            str(riga.get("revisione_calcolo") or ""))
 
 
 def _mediana(valori: list) -> float | None:
@@ -110,6 +115,9 @@ def estrai_campione(summary: dict) -> dict:
         "schafer_ruolo": _dominante("schafer_role"),
         "skill_version": summary.get("version"),
         "checkpoint_sha256": clap.get("checkpoint_sha256", ""),
+        # v0.21.1, in coda. Nei summary precedenti alla 0.21.1 la revisione
+        # del calcolo è la loro versione.
+        "revisione_calcolo": summary.get("calc_revision") or summary.get("version") or "",
     }
 
 
@@ -187,13 +195,13 @@ def run_tabulate(
             conteggio[chiave[0]] += 1
         misti = sorted(g for g, n in conteggio.items() if n > 1)
         if misti:
-            print("gruppi con summary di versioni o motori diversi, una riga "
-                  f"per serie: {', '.join(misti)}")
+            print("gruppi con summary di versioni, revisioni del calcolo, motori "
+                  f"o scale del BI diversi, una riga per serie: {', '.join(misti)}")
         righe_gruppi = []
-        for (gruppo, versione, motore, unita), membri in sorted(
+        for (gruppo, versione, motore, unita, revisione), membri in sorted(
                 per_gruppo.items(), key=lambda kv: -len(kv[1])):
             voce = {"gruppo": gruppo, "versione": versione, "motore": motore,
-                    "bi_unita": unita, "campioni": len(membri)}
+                    "campioni": len(membri)}
             for campo in CAMPI_NUMERICI:
                 voce[campo] = _mediana([m.get(campo) for m in membri])
             classi = [m.get("panns_top") for m in membri if m.get("panns_top")]
@@ -203,6 +211,11 @@ def run_tabulate(
             voce["eco_fuori_dominio_pct"] = round(
                 100 * sum(m.get("eco_fuori_dominio", 0) for m in membri)
                 / len(membri), 1)
+            # Colonne della 0.21.1 in coda, così chi legge il CSV per
+            # posizione trova le colonne della 0.21.0 dove erano (revisione
+            # di Astra sulla 0.21.1, rilievo R02-b).
+            voce["bi_unita"] = unita
+            voce["revisione_calcolo"] = revisione
             righe_gruppi.append(voce)
         if righe_gruppi:
             gruppi_path = out_dir / "corpus_gruppi.csv"

@@ -353,6 +353,7 @@ def _analyze_single(
 
     summary = {
         "version": skill_version(),
+        "calc_revision": config.REVISIONE_CALCOLO,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "metadata": meta,
         "technical": tech,

@@ -690,6 +690,14 @@ ECO_ANTHROPOPHONY_BAND = (1000, 2000)
 # accettabili documentati nel research log.
 ECO_BACKEND = "legacy"
 
+# v0.21.1 (revisione di Astra sulla 0.21.1, rilievi R02 e N01). Revisione del
+# calcolo, cioè l'ultima versione che ha cambiato un valore scritto nel
+# summary. Il summary la porta in `calc_revision`; la cache dei report e le
+# serie di tabulate la confrontano insieme alla versione minore, così una
+# patch che cambia i calcoli non si mescola con la precedente. Si aggiorna a
+# ogni rilascio che cambia un valore, anche solo in un caso limite.
+REVISIONE_CALCOLO = "0.21.1"
+
 # v0.21.0 (rilievo R22 della prova pilota, rilievi N02 e R12 della revisione
 # di Astra). Il BI del motore legacy è un'area in dB·kHz e il summary lo
 # dichiara in ecoacoustic.bi_unit. Radar e commento del PDF erano tarati sulla

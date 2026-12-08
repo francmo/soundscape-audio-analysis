@@ -1,4 +1,5 @@
 from pathlib import Path
+import numpy as np
 import pytest
 
 from tests.conftest import FIXTURES_DIR, ensure_fixtures
@@ -50,3 +51,20 @@ def test_lufs_smoke():
     assert lufs.get("integrated_lufs") is not None
     # pink_noise -20 dBFS ~ -25/-30 LUFS
     assert -40 < lufs["integrated_lufs"] < -10
+
+
+
+def test_rumore_di_fondo_senza_frame_riempiti():
+    """Rilievo R25 della prova pilota: i frame RMS coprono solo il segnale.
+    Su un seno stazionario di ampiezza 0,5 il rumore di fondo (P5 dei frame)
+    è il livello RMS vero, 20 log10(0,5 / radice di 2) = -9,03 dB, e la
+    dinamica è nulla, anche con un file più corto di un frame. La 0.20.0
+    riempiva di zeri i frame ai bordi e su 1 s dava -10,98."""
+    sr = 22050
+    t = np.arange(sr) / sr
+    y = (0.5 * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
+    lvl = compute_levels(y)
+    assert lvl["noise_floor_db"] == pytest.approx(-9.03, abs=0.1)
+    assert lvl["dynamic_range_db"] < 0.1
+    corto = compute_levels(y[:2205])
+    assert corto["noise_floor_db"] == pytest.approx(-9.03, abs=0.1)

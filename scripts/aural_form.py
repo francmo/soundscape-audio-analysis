@@ -8,9 +8,12 @@ costruite a partire da dati che la pipeline gia calcola.
   in una lista piatta con ``parentId`` (level 0 = campi principali, level 1 =
   sub-campi), nelle chiavi camelCase del contratto interchange v1.2.
 - ``build_dynamic_form``: forma dinamica (curva energetica). Ricalcola l'RMS
-  frame-by-frame con gli stessi parametri di ``technical.compute_levels``
-  (frame_length=4096, hop=config.HOP_LENGTH), cosi la curva e coerente con
-  dynamic_range/noise_floor, poi la riduce a una risoluzione leggibile.
+  frame-by-frame con la stessa finestra e lo stesso passo di
+  ``technical.compute_levels`` (frame_length=4096, hop=config.HOP_LENGTH),
+  così la curva è coerente con dynamic_range/noise_floor, poi la riduce a
+  una risoluzione leggibile. La curva tiene i frame centrati (center=True)
+  per l'allineamento nel tempo; dalla v0.21.0 ``compute_levels`` esclude i
+  frame riempiti ai bordi dal calcolo dei percentili.
 
 Entrambe le funzioni sono additive e prive di effetti collaterali: nessun
 modulo esistente viene modificato. Riferimento teorico: Lasse Thoresen,

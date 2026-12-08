@@ -18,6 +18,12 @@ def compute_levels(y: np.ndarray, hop: int = config.HOP_LENGTH) -> dict:
 
     Dynamic range: P95 - P10 dei frame RMS (in dB).
     Noise floor: P5 dei frame RMS (in dB).
+
+    v0.21.0 (rilievo R25 della prova pilota): i frame RMS coprono solo il
+    segnale (center=False). Fino alla 0.20.0 i frame ai bordi erano
+    riempiti di zeri, e sui file corti il rumore di fondo usciva più basso
+    del vero (seno stazionario di 1 s, -10,98 dB contro -9,03). Sotto i 4096
+    campioni il frame è il file intero.
     """
     import librosa
     peak = float(np.max(np.abs(y))) if y.size else 0.0
@@ -26,7 +32,12 @@ def compute_levels(y: np.ndarray, hop: int = config.HOP_LENGTH) -> dict:
     rms_db = 20 * np.log10(rms + 1e-12)
     crest_db = peak_db - rms_db
 
-    frame_rms = librosa.feature.rms(y=y, frame_length=4096, hop_length=hop)[0]
+    n_frame = min(4096, int(y.size))
+    if n_frame:
+        frame_rms = librosa.feature.rms(y=y, frame_length=n_frame, hop_length=hop,
+                                        center=False)[0]
+    else:
+        frame_rms = np.zeros(1)
     frame_rms_db = 20 * np.log10(frame_rms + 1e-12)
     dyn_range = float(np.percentile(frame_rms_db, 95) - np.percentile(frame_rms_db, 10))
     noise_floor = float(np.percentile(frame_rms_db, 5))

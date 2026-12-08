@@ -134,8 +134,32 @@ def test_aci_entro_il_limite_teorico_sul_silenzio_digitale():
     il limite dividendo per quasi zero."""
     y, sr = load_audio_mono(FIXTURES_DIR / "biofonia_sintetica.wav")
     Sb = _magnitudini_banda(y, sr)
-    n_blocchi = max(Sb.shape[1] // int(5.0 * sr / 1024), 1)
+    fpj = int(5.0 * sr / 1024)
+    interi, resto = divmod(Sb.shape[1], fpj)
+    n_blocchi = max(interi, 1) + (1 if interi and 2 * resto >= fpj else 0)
     assert compute_aci(y, sr) <= 2 * Sb.shape[0] * n_blocchi
+
+
+def test_aci_indipendente_dal_guadagno():
+    """Revisione di Astra sulla 0.21.0, rilievo R05: senza epsilon nel
+    denominatore l'ACI di un segnale e della sua copia attenuata di 260 dB
+    coincidono; con l'epsilon 1e-12 la copia attenuata scendeva."""
+    y = _rumore(10)
+    assert compute_aci(y * np.float32(1e-13), SR) == pytest.approx(compute_aci(y, SR), rel=1e-4)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_adi_aei_indipendenti_dal_guadagno(backend):
+    """Revisione di Astra, rilievo R08: ADI e AEI usano una soglia relativa,
+    quindi una registrazione e la sua copia attenuata danno gli stessi valori.
+    La guardia del motore maad sulla somma della PSD sotto 1e-12 azzerava
+    la copia attenuata."""
+    t = np.arange(4 * SR) / SR
+    y = (0.3 * np.sin(2 * np.pi * 1500 * t) + 0.3 * np.sin(2 * np.pi * 3500 * t)).astype(np.float32)
+    forte = ecoacoustic_summary(y, SR, extended=True, backend=backend)["adi_aei"]
+    debole = ecoacoustic_summary(y * np.float32(1e-7), SR, extended=True, backend=backend)["adi_aei"]
+    assert debole["adi"] == pytest.approx(forte["adi"], abs=1e-3)
+    assert debole["aei"] == pytest.approx(forte["aei"], abs=1e-3)
 
 
 def test_entropia_temporale_dall_inviluppo_di_hilbert():

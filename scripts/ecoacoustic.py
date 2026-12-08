@@ -43,7 +43,10 @@ def compute_aci(
     lasciavano fuori gli ultimi 3 s). Così tutto l'audio entra nel calcolo e
     nessun blocco resta di due o tre frame, che pesavano quanto un blocco
     intero. Un file più corto di un blocco fa un blocco unico. Ogni blocco
-    vale al massimo due per bin, perché |a - b| <= a + b.
+    vale al massimo due per bin, perché |a - b| <= a + b. Il rapporto si
+    calcola sui soli bin con somma positiva, senza un epsilon nel
+    denominatore, così il valore non dipende dal guadagno (revisione di
+    Astra, rilievo R05).
     """
     import librosa
     hop = n_fft // 2
@@ -71,10 +74,10 @@ def compute_aci(
     aci_total = 0.0
     for start, end in bounds:
         block = Sb[:, start:end]
-        diff = np.abs(np.diff(block, axis=1))
-        sums = np.sum(block, axis=1) + 1e-12
-        D = np.sum(diff, axis=1)
-        aci_total += float(np.sum(D / sums))
+        D = np.sum(np.abs(np.diff(block, axis=1)), axis=1).astype(np.float64)
+        sums = np.sum(block, axis=1).astype(np.float64)
+        rapporto = np.divide(D, sums, out=np.zeros_like(D), where=sums > 0)
+        aci_total += float(np.sum(rapporto))
     return round(aci_total, 2)
 
 
@@ -355,8 +358,8 @@ def compute_adi_aei(
     contano le celle tempo-frequenza, come Villanueva-Rivera 2011,
     soundecology (`acoustic_diversity`) e scikit-maad; fino alla 0.20.0
     contavano i bin dello spettro medio, che perde l'occupazione nel tempo e
-    satura sulle sorgenti a banda larga. Sul silenzio digitale ADI e AEI
-    valgono 0, dove la 0.20.0 dava il massimo (ln 10). Si usano le sole
+    satura sulle sorgenti a banda larga. Sul silenzio digitale ADI vale 0,
+    dove la 0.20.0 dava il massimo (ln 10), e AEI resta 0. Si usano le sole
     bande intere fino a max_freq, come soundecology e come `bands_count` del
     motore maad. La soglia si applica in lineare sulla magnitudine
     (20 log10), senza costruire lo spettrogramma in dB.

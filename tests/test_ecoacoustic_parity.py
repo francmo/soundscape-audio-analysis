@@ -113,8 +113,10 @@ def test_ndsi_sign_coerente(parity_results, fname):
     """
     leg = parity_results[fname]["legacy"]["ndsi"]["ndsi"]
     mad = parity_results[fname]["maad"]["ndsi"]["ndsi"]
-    if abs(leg) < 1e-6 or abs(mad) < 1e-6:
-        pytest.skip(f"{fname}: NDSI nullo in almeno un backend")
+    # v0.21.0 (revisione di Astra, rilievo R20). Le due fixture sono scelte
+    # per controllare il segno, quindi un NDSI nullo è un errore, che prima la
+    # prova saltava (anche quando il wrapper aveva trasformato un NaN in zero).
+    assert abs(leg) > 1e-6 and abs(mad) > 1e-6, f"{fname}: NDSI nullo, legacy={leg}, maad={mad}"
     assert (leg * mad) > 0, (
         f"NDSI sign mismatch su {fname}: legacy={leg}, maad={mad}"
     )
@@ -155,6 +157,7 @@ def test_api_shape_identical(parity_results):
         )
         assert set(leg["ndsi"].keys()) == set(mad["ndsi"].keys())
         assert set(leg["h_entropy"].keys()) == set(mad["h_entropy"].keys())
+        assert set(leg["adi_aei"].keys()) == set(mad["adi_aei"].keys())
 
 
 # ---------- deltas informational (stampati, non fallimento) ----------

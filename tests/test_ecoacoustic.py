@@ -202,6 +202,10 @@ def test_entropia_finita_su_un_campione():
     log2(1) = 0 e dava NaN."""
     h = compute_entropy_h(np.array([0.3], dtype=np.float32), SR)
     assert all(np.isfinite(v) for v in h.values())
+    # Revisione di Astra sulla 0.21.0, rilievo R07. Il valore atteso, non solo
+    # la finitezza.
+    assert h["h_temporal"] == 0.0
+    assert h["h_total"] == 0.0
 
 
 def test_adi_conta_le_celle_tempo_frequenza():

@@ -162,6 +162,11 @@ def top_peaks(spectrum: np.ndarray, freqs: np.ndarray, k: int = 5, dedup_hz: flo
     seen: list[float] = []
     out: list[dict] = []
     for i in idx_sorted:
+        if not np.isfinite(smooth[i]):
+            # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R08). NaN va in
+            # testa all'ordinamento decrescente; si salta, così non chiude la
+            # lista prima dei picchi veri.
+            continue
         if not smooth[i] > 0:
             # v0.21.0 (revisione di Astra, rilievo R03). Sul silenzio, o
             # finiti i bin con energia, nessun picco di magnitudine zero.
@@ -233,7 +238,9 @@ def compute_bands_schafer_alert(bands: dict,
     sub_bass = ((bands.get("Sub-bass") or {}).get("energy_pct") or 0.0)
     bass = ((bands.get("Bass") or {}).get("energy_pct") or 0.0)
     low_sum = float(sub_bass) + float(bass)
-    if low_sum <= threshold_pct:
+    # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R07). Scritto così un
+    # valore non finito lascia l'allarme spento, dove `<=` lo accendeva.
+    if not low_sum > threshold_pct:
         return None
     return {
         "level": "warning",

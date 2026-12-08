@@ -45,17 +45,19 @@ def _compute_spectrogram(y: np.ndarray, sr: int, n_fft: int = 2048):
     return Sxx, fn
 
 
-_ENERGY_FLOOR = 1e-12
-
-
 def _is_silent(Sxx: np.ndarray) -> bool:
     """True se lo spettrogramma e' piatto/nullo (silenzio digitale o near-floor).
 
     Guard contro divisioni per zero in maad.features.* (ACI, NDSI, BI).
     Le funzioni maad 1.4.3 non gestiscono internamente il caso `sum(Sxx)==0`
     e producono NaN / RuntimeWarning: restituire 0.0 sintatticamente corretto
-    preserva l'API legacy (che ritorna 0 su silenzio digitale)."""
-    return bool(np.sum(Sxx) < _ENERGY_FLOOR)
+    preserva l'API legacy (che ritorna 0 su silenzio digitale).
+
+    v0.21.1 (passata di Argon sulla 0.21.0, rilievo R09). Silenzio vuol dire
+    nessun valore positivo, come nella guardia di ADI e AEI della 0.21.0; la
+    soglia 1e-12 sulla somma azzerava ACI, NDSI, H e BI verso -160 dBFS,
+    dove ADI restava calcolato."""
+    return not bool(np.any(Sxx > 0))
 
 
 def compute_aci(y: np.ndarray, sr: int,
@@ -224,9 +226,13 @@ def compute_adi_aei(y: np.ndarray, sr: int,
         dB_threshold=db_threshold,
     )
     n_bands = int(max_f // freq_step)
+    # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R09). Un valore non
+    # finito della libreria vale 0, come nelle altre funzioni del modulo.
+    adi = float(adi) if np.isfinite(adi) else 0.0
+    aei = float(aei) if np.isfinite(aei) else 0.0
     return {
-        "adi": round(float(adi), 4),
-        "aei": round(float(aei), 4),
+        "adi": round(adi, 4),
+        "aei": round(aei, 4),
         "bands_count": n_bands,
         "freq_step_hz": freq_step,
         "db_threshold": db_threshold,

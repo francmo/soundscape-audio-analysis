@@ -67,15 +67,17 @@ def compute_aci(
         bounds = [(0, n_frames)]
     else:
         bounds = [(k * frames_per_j, (k + 1) * frames_per_j) for k in range(n_blocks)]
-        if 2 * resto >= frames_per_j:
+        # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R13). Un blocco ha
+        # almeno due frame, altrimenti non ha differenze da sommare.
+        if resto >= 2 and 2 * resto >= frames_per_j:
             bounds.append((n_blocks * frames_per_j, n_frames))
         elif resto:
             bounds[-1] = (bounds[-1][0], n_frames)
     aci_total = 0.0
     for start, end in bounds:
         block = Sb[:, start:end]
-        D = np.sum(np.abs(np.diff(block, axis=1)), axis=1).astype(np.float64)
-        sums = np.sum(block, axis=1).astype(np.float64)
+        D = np.sum(np.abs(np.diff(block, axis=1)), axis=1, dtype=np.float64)
+        sums = np.sum(block, axis=1, dtype=np.float64)
         rapporto = np.divide(D, sums, out=np.zeros_like(D), where=sums > 0)
         aci_total += float(np.sum(rapporto))
     return round(aci_total, 2)
@@ -306,15 +308,20 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
     # Entropia temporale (inviluppo di Hilbert normalizzato)
     H_t_norm = _entropia_temporale_hilbert(y)
 
-    # Entropia spettrale (PSD media normalizzata)
+    # Entropia spettrale (PSD media normalizzata). v0.21.1 (passata di Argon
+    # sulla 0.21.0, rilievo R14): sui soli bin con potenza positiva e senza
+    # le costanti 1e-12, che spostavano Hf sui segnali molto attenuati e sul
+    # silenzio davano -0,0; 0 sulla PSD nulla.
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
-    psd = np.mean(S ** 2, axis=1)
-    psd_sum = np.sum(psd) + 1e-12
-    p_f = psd / psd_sum
-    H_f = -np.sum(p_f * np.log2(p_f + 1e-12))
-    H_f_norm = float(H_f / np.log2(len(psd)))
+    psd = np.mean(S ** 2, axis=1, dtype=np.float64)
+    psd_sum = float(np.sum(psd))
+    if psd_sum > 0 and len(psd) > 1:
+        p_f = psd[psd > 0] / psd_sum
+        H_f_norm = float(-np.sum(p_f * np.log2(p_f)) / np.log2(len(psd)))
+    else:
+        H_f_norm = 0.0
 
-    H = H_t_norm * H_f_norm
+    H = H_t_norm * H_f_norm + 0.0
     return {
         "h_total": round(H, 4),
         "h_temporal": round(H_t_norm, 4),

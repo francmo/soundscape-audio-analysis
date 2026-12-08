@@ -296,3 +296,49 @@ def test_bi_area_indipendente_dalla_finestra():
     # rapporto reggerebbe con una scala sbagliata. Pendenza di 20 dB su 6 kHz,
     # area sopra il minimo 0,5 * 20 * 6 = 60 dB·kHz.
     assert bi_2048 == pytest.approx(60.0, rel=0.03)
+
+
+# =====================================================================
+# v0.21.1, passata di Argon sulla 0.21.0 (lotto R0210). Ogni prova di
+# questa sezione cade sulla 0.21.0 e passa sulla 0.21.1.
+# =====================================================================
+
+def test_motore_maad_indipendente_dal_guadagno():
+    """Rilievo R09 di Argon. La guardia del motore maad sulla somma della PSD
+    sotto 1e-12 azzerava ACI, NDSI, H e BI a guadagno 1e-7, dove ADI restava
+    calcolato; ora il silenzio è l'assenza di valori positivi."""
+    y = (np.random.default_rng(3).standard_normal(10 * SR) * 0.1).astype(np.float32)
+    pieno = ecoacoustic_summary(y, SR, backend="maad")
+    basso = ecoacoustic_summary(y * np.float32(1e-7), SR, backend="maad")
+    assert basso["aci"] == pytest.approx(pieno["aci"], rel=1e-3)
+    assert basso["ndsi"]["ndsi"] == pytest.approx(pieno["ndsi"]["ndsi"], abs=1e-3)
+    assert basso["h_entropy"]["h_total"] == pytest.approx(pieno["h_entropy"]["h_total"], abs=1e-3)
+    assert basso["bi"] == pytest.approx(pieno["bi"], rel=1e-3)
+
+
+def test_aci_ultimo_blocco_con_almeno_due_frame(monkeypatch):
+    """Rilievo R13 di Argon. Con due frame per blocco e un frame di resto,
+    l'ultimo blocco restava di un frame solo, senza differenze, e l'ultima
+    transizione si perdeva; ora si unisce al blocco precedente. Un bin nella
+    banda con magnitudini 1, 2, 1, 2, 4 dà 1/3 + 3/7 = 0,7619 (0,6667 nella
+    0.21.0)."""
+    import librosa
+    S = np.zeros((1025, 5))
+    S[200] = [1.0, 2.0, 1.0, 2.0, 4.0]
+    monkeypatch.setattr(librosa, "stft", lambda y, n_fft, hop_length: S)
+    assert compute_aci(np.zeros(8), SR, j_seconds=0.1) == pytest.approx(1 / 3 + 3 / 7, abs=0.005)
+
+
+def test_entropia_senza_zero_negativo_e_spettrale_indipendente_dal_guadagno():
+    """Rilievo R14 di Argon. Sul silenzio h_total e h_spectral valevano -0,0,
+    e la costante 1e-12 sulla somma della PSD spostava h_spectral sui
+    segnali molto attenuati (h_total 0,9777 contro 0,9883 a guadagno 1e-7)."""
+    import math
+    muto = compute_entropy_h(np.zeros(SR, dtype=np.float32), SR)
+    assert math.copysign(1.0, muto["h_total"]) == 1.0
+    assert math.copysign(1.0, muto["h_spectral"]) == 1.0
+    y = (np.random.default_rng(3).standard_normal(10 * SR) * 0.1).astype(np.float32)
+    pieno = compute_entropy_h(y, SR)
+    basso = compute_entropy_h(y * np.float32(1e-7), SR)
+    assert basso["h_spectral"] == pytest.approx(pieno["h_spectral"], abs=1e-4)
+    assert basso["h_total"] == pytest.approx(pieno["h_total"], abs=1e-4)

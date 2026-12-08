@@ -289,3 +289,31 @@ def test_spectral_summary_allarme_su_un_segnale_dominato_dalle_basse():
     y = (0.5 * np.sin(2 * np.pi * 40 * t)).astype(np.float32)
     out = spectral_summary(y, sr, 3.0)
     assert out["bands_schafer_alert"] is not None
+
+
+# =====================================================================
+# v0.21.1, passata di Argon sulla 0.21.0 (lotto R0210). Ogni prova di
+# questa sezione cade sulla 0.21.0 e passa sulla 0.21.1.
+# =====================================================================
+
+def test_allarme_delle_basse_spento_su_una_quota_non_finita():
+    """Rilievo R07 di Argon. Con una quota NaN il confronto `<=` era falso e
+    l'allarme scattava con «nan%»."""
+    bande = {"Sub-bass": {"energy_pct": float("nan")}, "Bass": {"energy_pct": 10.0}}
+    assert compute_bands_schafer_alert(bande) is None
+
+
+def test_top_peaks_salta_i_bin_non_finiti():
+    """Rilievo R08 di Argon. Un NaN finiva in testa all'ordinamento
+    decrescente e il primo confronto con lo zero chiudeva la lista vuota."""
+    freqs = np.arange(2049) * (22050 / 4096)
+    spettro = np.zeros(freqs.size)
+    for b, a in ((100, 3.0), (500, 2.0), (900, 1.0)):
+        spettro[b] = a
+    spettro[1500] = np.nan
+    picchi = top_peaks(spettro, freqs, k=3)
+    assert len(picchi) == 3
+    # La media mobile su 5 bin sparge ogni picco su 5 bin uguali, quindi la
+    # frequenza può cadere a due bin dal centro (circa 11 Hz).
+    for picco, b in zip(picchi, (100, 500, 900)):
+        assert abs(picco["freq_hz"] - freqs[b]) < 11

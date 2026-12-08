@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -24,15 +25,22 @@ CAMPI_NUMERICI = [
 ]
 
 
-def _serie(riga: dict) -> tuple[str, str]:
-    """Versione minore della skill e motore ecoacustico di una riga."""
+def _serie(riga: dict) -> tuple[str, str, str]:
+    """Versione minore della skill, motore ecoacustico e scala del BI di una
+    riga. v0.21.1 (passata di Argon sulla 0.21.0, rilievo R02). La scala del
+    BI entra nella chiave perché un summary senza motore dichiarato,
+    prodotto fuori dalla CLI, mescolava le due scale nella stessa serie."""
     versione = str(riga.get("skill_version") or "")
     minore = ".".join(versione.split(".")[:2]) if versione else ""
-    return minore, str(riga.get("eco_motore") or "")
+    return minore, str(riga.get("eco_motore") or ""), str(riga.get("bi_unita") or "")
 
 
 def _mediana(valori: list) -> float | None:
-    puliti = [v for v in valori if isinstance(v, (int, float))]
+    """Mediana dei soli numeri finiti; valori booleani, NaN e infiniti restano
+    fuori (v0.21.1, rilievo R02 di Argon)."""
+    puliti = [float(v) for v in valori
+              if isinstance(v, (int, float)) and not isinstance(v, bool)
+              and math.isfinite(v)]
     return round(statistics.median(puliti), 3) if puliti else None
 
 
@@ -162,10 +170,11 @@ def run_tabulate(
 
     if group_map is not None or group_by_parent:
         # v0.21.0 (revisione di Astra, rilievo N05). La mediana si calcola
-        # dentro una serie di misura, stessa versione minore della skill e
-        # stesso motore ecoacustico, perché fra la 0.20 e la 0.21 cambiano
-        # ACI, H, BI (scala in dB·kHz), dinamica e bande. Un gruppo che mescola
-        # serie esce in una riga per serie.
+        # dentro una serie di misura, stessa versione minore della skill,
+        # stesso motore ecoacustico e stessa scala del BI (v0.21.1), perché
+        # fra la 0.20 e la 0.21 cambiano ACI, H, BI (scala in dB·kHz),
+        # dinamica e bande. Un gruppo che mescola serie esce in una riga per
+        # serie.
         per_gruppo: dict[tuple, list[dict]] = defaultdict(list)
         for r in righe:
             if r.get("gruppo"):
@@ -181,10 +190,10 @@ def run_tabulate(
             print("gruppi con summary di versioni o motori diversi, una riga "
                   f"per serie: {', '.join(misti)}")
         righe_gruppi = []
-        for (gruppo, versione, motore), membri in sorted(
+        for (gruppo, versione, motore, unita), membri in sorted(
                 per_gruppo.items(), key=lambda kv: -len(kv[1])):
             voce = {"gruppo": gruppo, "versione": versione, "motore": motore,
-                    "campioni": len(membri)}
+                    "bi_unita": unita, "campioni": len(membri)}
             for campo in CAMPI_NUMERICI:
                 voce[campo] = _mediana([m.get(campo) for m in membri])
             classi = [m.get("panns_top") for m in membri if m.get("panns_top")]

@@ -439,5 +439,11 @@ def ecoacoustic_summary(y: np.ndarray, sr: int, extended: bool = False,
     chosen = backend or config.ECO_BACKEND
     if chosen == "maad":
         from .ecoacoustic_maad import ecoacoustic_summary_maad
-        return ecoacoustic_summary_maad(y, sr, extended=extended)
-    return _ecoacoustic_summary_legacy(y, sr, extended=extended)
+        res = ecoacoustic_summary_maad(y, sr, extended=extended)
+    else:
+        res = _ecoacoustic_summary_legacy(y, sr, extended=extended)
+    # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R02). Il motore si
+    # dichiara nel summary anche fuori dalla CLI, così tabulate separa le
+    # serie dei due motori.
+    res["backend_used"] = "maad" if chosen == "maad" else "legacy"
+    return res

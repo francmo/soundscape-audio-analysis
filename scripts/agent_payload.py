@@ -269,6 +269,12 @@ def build_agent_payload(summary: dict, narrative_md: str) -> dict:
             "ndsi": (eco.get("ndsi") or {}).get("ndsi"),
             "h_total": (eco.get("h_entropy") or {}).get("h_total"),
             "bi": eco.get("bi"),
+            # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R01). Dalla
+            # 0.21.0 il BI del motore legacy è un'area in dB·kHz, circa 93
+            # volte più piccola della somma sui bin della 0.20.0, quindi
+            # l'agente riceve la scala e il motore insieme al valore.
+            "bi_unit": eco.get("bi_unit"),
+            "backend_used": eco.get("backend_used"),
             # v0.20.0 (P2 addendum heritage): l'agente compositivo deve
             # sapere quando gli indici sono fuori dominio interpretativo,
             # per non costruirci letture ecologiche sopra.

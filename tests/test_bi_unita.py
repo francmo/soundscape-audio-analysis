@@ -84,3 +84,50 @@ def test_tabulate_non_mescola_le_versioni(tmp_path, capsys):
     righe = list(csv.DictReader(open(out["gruppi"], encoding="utf-8")))
     per_versione = {r["versione"]: float(r["bi"]) for r in righe}
     assert per_versione == {"0.20": 2134.55, "0.21": 22.98}
+
+
+# =====================================================================
+# v0.21.1, passata di Argon sulla 0.21.0 (lotto R0210). Ogni prova di
+# questa sezione cade sulla 0.21.0 e passa sulla 0.21.1.
+# =====================================================================
+
+def test_summary_dichiara_il_motore_anche_fuori_dalla_cli():
+    """Rilievo R02 di Argon. Il motore entrava nel summary solo dalla CLI,
+    quindi un summary prodotto da ecoacoustic_summary non lo dichiarava."""
+    y = (np.random.default_rng(5).standard_normal(3 * SR) * 0.1).astype(np.float32)
+    assert ecoacoustic_summary(y, SR, backend="legacy")["backend_used"] == "legacy"
+    assert ecoacoustic_summary(y, SR, backend="maad")["backend_used"] == "maad"
+
+
+def test_payload_dell_agente_porta_scala_e_motore_del_bi():
+    """Rilievo R01 di Argon. L'agente riceveva il BI senza scala, cioè un
+    numero circa 93 volte più piccolo della 0.20.0 senza alcuna indicazione."""
+    from scripts.agent_payload import build_agent_payload
+    summary = {"ecoacoustic": {"bi": 22.98, "bi_unit": "dB·kHz", "backend_used": "legacy"}}
+    eco = build_agent_payload(summary, "")["ecoacoustic"]
+    assert eco["bi"] == 22.98
+    assert eco["bi_unit"] == "dB·kHz"
+    assert eco["backend_used"] == "legacy"
+
+
+def test_tabulate_separa_le_scale_del_bi_e_scarta_i_non_finiti(tmp_path):
+    """Rilievo R02 di Argon. Due summary 0.21 senza motore dichiarato, uno
+    per motore, finivano nella stessa serie e mescolavano le due scale del
+    BI; un NaN nel gruppo rendeva NaN la mediana."""
+    base = {"metadata": {"duration_s": 3.0}, "technical": {}, "spectral": {},
+            "semantic": {}, "clap": {}, "version": "0.21.0"}
+    cartella = tmp_path / "corpus" / "sessione"
+    cartella.mkdir(parents=True)
+    voci = {
+        "a": {"bi": 22.98, "bi_unit": "dB·kHz"},
+        "b": {"bi": float("nan"), "bi_unit": "dB·kHz"},
+        "c": {"bi": 111.62, "bi_unit": "scikit-maad, soundecology"},
+    }
+    for nome, eco in voci.items():
+        (cartella / f"{nome}_summary.json").write_text(
+            json.dumps(dict(base, ecoacoustic=eco)), encoding="utf-8")
+    out = run_tabulate(tmp_path / "corpus", group_by_parent=True)
+    righe = list(csv.DictReader(open(out["gruppi"], encoding="utf-8")))
+    per_scala = {r["bi_unita"]: float(r["bi"]) for r in righe}
+    assert per_scala == {"dB·kHz": 22.98, "scikit-maad, soundecology": 111.62}
+

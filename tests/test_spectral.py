@@ -164,7 +164,8 @@ def test_bande_energia_dalla_potenza_media():
     assert bands["Mid"]["energy_pct"] == pytest.approx(50, abs=2)
 
 
-@pytest.mark.parametrize("sr, banda", [(22050, "Brilliance"), (8000, "High-mid")])
+@pytest.mark.parametrize("sr, banda", [(22050, "Brilliance"), (8000, "High-mid"),
+                                       (13600, "Brilliance")])
 def test_bande_comprendono_il_bin_di_nyquist(sr, banda):
     """Rilievo A6: la banda che arriva a Nyquist contiene il bin a sr/2, e
     una sola banda lo contiene. Un segnale alternato (frequenza di Nyquist)
@@ -200,3 +201,30 @@ def test_bands_alert_scatta_oltre_la_soglia():
     assert compute_bands_schafer_alert(bands) is None
     bands["Bass"]["energy_pct"] = 30.01
     assert compute_bands_schafer_alert(bands) is not None
+
+
+
+def test_bande_pesano_nyquist_come_meta_di_un_bin_interno():
+    """Revisione di Astra sulla 0.21.0, rilievo R01: nello spettro
+    monolaterale un bin interno porta anche la frequenza negativa, quindi il
+    bin di Nyquist pesa la metà. Un seno a 1 kHz di ampiezza 1 (potenza 0,5)
+    e un segnale alternato di ampiezza 0,5 (potenza 0,25) stanno nel
+    rapporto 2 a 1; la prima stesura contava il bin di Nyquist per intero."""
+    sr = 22050
+    t = np.arange(2 * sr) / sr
+    y = (np.sin(2 * np.pi * 1000 * t) + 0.5 * (-1.0) ** np.arange(2 * sr)).astype(np.float32)
+    _S, spec, freqs = compute_stft_mean(y, sr)
+    bands = compute_bands(spec, freqs, sr)
+    assert bands["Mid"]["energy_pct"] == pytest.approx(200 / 3, abs=0.5)
+    assert bands["Brilliance"]["energy_pct"] == pytest.approx(100 / 3, abs=0.5)
+
+
+def test_spettro_medio_uguale_alla_radice_della_potenza_media():
+    """Revisione di Astra, rilievo N06: la somma a blocchi dei quadrati dà lo
+    stesso spettro della formula diretta, senza la matrice temporanea."""
+    import librosa
+    sr = 22050
+    y = (np.random.default_rng(9).standard_normal(30 * sr) * 0.1).astype(np.float32)
+    S, spec, _f = compute_stft_mean(y, sr)
+    diretto = np.sqrt(np.mean(S.astype(np.float64) ** 2, axis=1))
+    np.testing.assert_allclose(spec, diretto, rtol=1e-5)

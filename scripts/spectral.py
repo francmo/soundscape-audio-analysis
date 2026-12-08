@@ -18,11 +18,17 @@ def compute_stft_mean(y: np.ndarray, sr: int, n_fft: int = config.N_FFT_ANALYSIS
     media delle magnitudini, e il suo quadrato sottopesava gli eventi
     intermittenti rispetto ai suoni continui (un tono presente un quarto del
     tempo contava un quarto della sua energia). La stessa definizione serve
-    bande, picchi e grafico dello spettro medio.
+    bande, picchi e grafico dello spettro medio. La somma dei quadrati si
+    accumula a blocchi di frame, senza una seconda matrice grande quanto S
+    (revisione di Astra, rilievo N06, 1,6 GB sul brano di 2 ore e 29).
     """
     import librosa
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=hop))
-    spectrum = np.sqrt(np.mean(S ** 2, axis=1))
+    potenza = np.zeros(S.shape[0], dtype=np.float64)
+    for a in range(0, S.shape[1], 4096):
+        blocco = S[:, a:a + 4096].astype(np.float64)
+        potenza += np.einsum("ij,ij->i", blocco, blocco)
+    spectrum = np.sqrt(potenza / max(S.shape[1], 1)).astype(S.dtype)
     freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     return S, spectrum, freqs
 
@@ -42,17 +48,29 @@ def compute_bands(spectrum: np.ndarray, freqs: np.ndarray, sr: int) -> dict:
 
     Bande chiuse a sinistra e aperte a destra; la banda che arriva a Nyquist
     comprende anche il bin a sr/2 (v0.21.0, rilievo A6 della prova pilota:
-    a 22050 Hz il bin a 11025 Hz restava fuori da ogni banda).
+    a 22050 Hz il bin a 11025 Hz restava fuori da ogni banda), riconosciuto
+    come ultimo bin dello spettro (revisione di Astra, rilievo R02: a 13600 Hz
+    librosa lo calcola come 6800,000000000001). Lo spettro è monolaterale,
+    quindi un bin interno porta anche l'energia della frequenza negativa e
+    il bin di DC e quello di Nyquist pesano la metà (rilievo R01).
     """
     bands = {}
-    total_e = float(np.sum(spectrum ** 2)) + 1e-12
+    energia = np.asarray(spectrum, dtype=np.float64) ** 2
     nyquist = sr / 2
+    ultimo_nyquist = freqs.size >= 2 and bool(np.isclose(freqs[-1], nyquist))
+    pesi = np.ones_like(energia)
+    if freqs.size and freqs[0] == 0:
+        pesi[0] = 0.5
+    if ultimo_nyquist:
+        pesi[-1] = 0.5
+    energia = energia * pesi
+    total_e = float(np.sum(energia)) + 1e-12
     for name, lo, hi in config.SCHAFER_BANDS:
         hi_cap = min(hi, nyquist)
         mask = (freqs >= lo) & (freqs < hi_cap)
-        if hi_cap == nyquist and lo < hi_cap:
-            mask |= freqs == nyquist
-        e = float(np.sum(spectrum[mask] ** 2))
+        if ultimo_nyquist and hi >= nyquist and lo < nyquist:
+            mask[-1] = True
+        e = float(np.sum(energia[mask]))
         bands[name] = {
             "range_hz": [lo, round(hi_cap, 1)],
             "energy_pct": round(100 * e / total_e, 2),

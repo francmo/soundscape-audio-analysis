@@ -148,18 +148,29 @@ def test_entropia_temporale_dall_inviluppo_di_hilbert():
     assert compute_entropy_h(y, SR)["h_temporal"] > 0.999
 
 
-def test_entropia_temporale_a_blocchi_uguale_al_calcolo_intero():
-    """Il calcolo a blocchi con sovrapposizione, che tiene limitata la
-    memoria sui file lunghi, dà lo stesso valore di un blocco unico sotto la
-    quarta cifra decimale con cui l'indice si scrive (lo scarto, circa 1e-6,
-    viene dai bordi del file, dove ogni trasformata di Hilbert su FFT ha il
-    suo artefatto)."""
-    from scripts.ecoacoustic import _entropia_temporale_hilbert
-    t = np.arange(30 * SR) / SR
-    y = _rumore(30) * (1 + 0.8 * np.sin(2 * np.pi * 0.2 * t)).astype(np.float32)
-    a_blocchi = _entropia_temporale_hilbert(y, blocco=1 << 16, margine=1 << 13)
-    intero = _entropia_temporale_hilbert(y, blocco=1 << 22)
-    assert abs(a_blocchi - intero) < 1e-5
+def _entropia_riferimento(env: np.ndarray) -> float:
+    p = env / env.sum()
+    p = p[p > 0]
+    return float(-np.sum(p * np.log2(p)) / np.log2(env.size))
+
+
+@pytest.mark.parametrize("segnale", ["impulso", "rumore_modulato"])
+def test_entropia_temporale_sul_segnale_intero(segnale):
+    """Revisione di Astra sulla 0.21.0, rilievo R06: l'inviluppo si calcola
+    sull'intero segnale e coincide con scipy.signal.hilbert. Su un impulso
+    isolato in 2^21 campioni il calcolo a blocchi della prima stesura dava
+    0,5439 contro 0,5695, perché tagliava le code del segnale analitico."""
+    from scipy.signal import hilbert
+    n = 1 << 21
+    if segnale == "impulso":
+        y = np.zeros(n)
+        y[1 << 19] = 1.0
+    else:
+        t = np.arange(n) / SR
+        y = (np.random.default_rng(3).standard_normal(n) * (1 + 0.8 * np.sin(2 * np.pi * 0.2 * t)))
+        y = y.astype(np.float32)
+    rif = _entropia_riferimento(np.abs(hilbert(y.astype(np.float64))))
+    assert compute_entropy_h(y, SR)["h_temporal"] == pytest.approx(rif, abs=1e-4)
 
 
 def test_entropia_finita_su_un_campione():

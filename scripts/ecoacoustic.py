@@ -198,39 +198,67 @@ def ndsi_water_caveat(ndsi_result: dict, classifier: dict | None) -> dict:
     return out
 
 
-# Blocchi dell'inviluppo di Hilbert (v0.21.0): circa 47,5 s a 22050 Hz, con
-# 16.384 campioni di sovrapposizione per lato, così la memoria resta di pochi
-# MB anche su un file di due ore e mezza.
-HILBERT_BLOCCO = 1 << 20
-HILBERT_MARGINE = 1 << 14
+# Fette della somma dell'entropia temporale (v0.21.0): l'inviluppo si legge a
+# pezzi di 2^22 campioni, così la somma in doppia precisione non crea copie
+# grandi quanto il file.
+ENTROPIA_FETTA = 1 << 22
 
 
-def _entropia_temporale_hilbert(y: np.ndarray, blocco: int = HILBERT_BLOCCO,
-                                margine: int = HILBERT_MARGINE) -> float:
+def _segnale_analitico(y: np.ndarray) -> np.ndarray:
+    """Segnale analitico dell'intero segnale, come `scipy.signal.hilbert` con
+    N = `scipy.fft.next_fast_len(n)`, troncato agli n campioni del segnale.
+
+    La trasformata usa la lunghezza veloce più vicina, con zeri in coda,
+    perché su una lunghezza con un fattore primo grande la FFT esatta passa a
+    un algoritmo lento e pesante (64 s e 7,4 GB su 197,8 milioni di
+    campioni); sui file misurati il valore dell'entropia coincide alla sesta
+    cifra con la lunghezza esatta. Si parte dalla FFT reale e si scrive lo
+    spettro analitico senza copie intermedie; in singola precisione se
+    l'ingresso è float32, come lo carica la pipeline.
+    """
+    from scipy import fft as sp_fft
+    x = np.asarray(y)
+    if x.dtype != np.float32:
+        x = x.astype(np.float64, copy=False)
+    n = int(x.size)
+    lunghezza = sp_fft.next_fast_len(n)
+    reale = sp_fft.rfft(x, n=lunghezza)
+    m = reale.size
+    analitico = np.zeros(lunghezza, dtype=reale.dtype)
+    analitico[0] = reale[0]
+    fine = m - 1 if lunghezza % 2 == 0 else m
+    np.multiply(reale[1:fine], 2, out=analitico[1:fine])
+    if lunghezza % 2 == 0:
+        analitico[m - 1] = reale[m - 1]
+    del reale
+    return sp_fft.ifft(analitico, overwrite_x=True)[:n]
+
+
+def _entropia_temporale_hilbert(y: np.ndarray) -> float:
     """Entropia temporale normalizzata dell'inviluppo di Hilbert (Sueur et al.
     2008, inviluppo predefinito di seewave::H).
 
-    L'inviluppo è il modulo del segnale analitico, calcolato a blocchi con
-    `margine` campioni di sovrapposizione per lato di cui si tiene la parte
-    centrale. L'entropia si accumula per blocchi con H = log2(S) - T/S, dove
-    S è la somma dell'inviluppo e T la somma di e * log2(e). Normalizzata per
-    log2(N); vale 0 sotto i due campioni (rilievo A17 della prova pilota) e
-    sul silenzio.
+    L'inviluppo è il modulo del segnale analitico dell'intero segnale, letto
+    a fette di 2^22 campioni. L'entropia si accumula con H = log2(S) - T/S,
+    dove S è la somma dell'inviluppo e T la somma di e * log2(e).
+    Normalizzata per log2(N); vale 0 sotto i due campioni (rilievo A17 della
+    prova pilota) e sul silenzio. La prima stesura della 0.21.0 calcolava
+    l'inviluppo a blocchi sovrapposti, che su un impulso isolato tagliava le
+    code del segnale analitico (0,5439 contro 0,5695, revisione di Astra,
+    rilievo R06).
     """
-    from scipy.signal import hilbert
     n = int(y.size)
     if n < 2:
         return 0.0
+    analitico = _segnale_analitico(y)
     somma = 0.0
     somma_elog = 0.0
-    for start in range(0, n, blocco):
-        a = max(0, start - margine)
-        b = min(n, start + blocco + margine)
-        env = np.abs(hilbert(np.asarray(y[a:b], dtype=np.float64)))
-        env = env[start - a:start - a + min(blocco, n - start)]
-        somma += float(env.sum())
-        pos = env[env > 0]
+    for a in range(0, n, ENTROPIA_FETTA):
+        fetta = np.abs(analitico[a:a + ENTROPIA_FETTA]).astype(np.float64)
+        somma += float(fetta.sum())
+        pos = fetta[fetta > 0]
         somma_elog += float(np.sum(pos * np.log2(pos)))
+    del analitico
     if somma <= 0:
         return 0.0
     return float((np.log2(somma) - somma_elog / somma) / np.log2(n))
@@ -243,8 +271,8 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
     entropia spettrale della PSD media. Normalizzate a [0, 1]. H alto =
     "complessità" uniformemente distribuita.
 
-    v0.21.0 (rilievi A15, R13 e A17 della prova pilota): l'inviluppo è quello
-    di Hilbert dichiarato, calcolato a blocchi; fino alla 0.20.0 era |y|, che
+    v0.21.0 (rilievi A15, R13 e A17 della prova pilota). L'inviluppo è quello
+    di Hilbert dichiarato, sull'intero segnale; fino alla 0.20.0 era |y|, che
     segue le oscillazioni della portante (un seno stazionario dava 0,987 al
     posto di 1). Con un solo campione Ht vale 0, dove la 0.20.0 dava NaN.
     """

@@ -42,6 +42,12 @@
     "generated_at": {
       "type": "string"
     },
+    "skill_version": {
+      "type": "string"
+    },
+    "calc_revision": {
+      "type": "string"
+    },
     "notes_it": {
       "type": "string"
     },

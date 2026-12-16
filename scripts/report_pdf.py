@@ -180,6 +180,14 @@ def _build_eco_table(eco: dict, styles) -> Table:
         [PARAMETRI["bi"], _fmt(eco.get("bi"), "{:.2f}"),
          "area banda biofonica (2-8 kHz)" + (", dB·kHz" if _bi_khz(eco) else "")],
     ]
+    # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R09). Indici
+    # indisponibili, n.d. nelle righe e il motivo in una riga sua.
+    if eco.get("unavailable_reason"):
+        rows.append([
+            "Indici non disponibili",
+            "n.d.",
+            _esc(str(eco.get("unavailable_reason"))),
+        ])
     # v0.20.0 (P2 addendum heritage): quando il gate di dominio e' scattato
     # la tabella lo dice in corpo, non in una nota separata che si perde.
     gate = eco.get("domain_gate") or {}
@@ -948,19 +956,32 @@ def _build_hum_block(hum: dict, styles) -> list:
 
 
 def _eco_radar_commentary(eco: dict) -> str:
-    """v0.12.3: 2-3 frasi di commento accanto al radar ecoacustico."""
-    ndsi_v = float((eco.get("ndsi") or {}).get("ndsi") or 0.0)
-    h_total = float((eco.get("h_entropy") or {}).get("h_total") or 0.0)
-    bi_v = float(eco.get("bi") or 0.0)
-    aci_v = float(eco.get("aci") or 0.0)
+    """v0.12.3: 2-3 frasi di commento accanto al radar ecoacustico.
+
+    v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R09). Un indice
+    indisponibile (None) non ha la sua frase, e un blocco senza indici dice
+    il motivo; fino alla 0.21.1 un valore mancante valeva 0 e dava, per
+    esempio, «NDSI vicino a zero»."""
+    from .plotting import _numero_finito
+    ndsi_v = _numero_finito((eco.get("ndsi") or {}).get("ndsi"))
+    h_total = _numero_finito((eco.get("h_entropy") or {}).get("h_total"))
+    bi_v = _numero_finito(eco.get("bi"))
+    aci_v = _numero_finito(eco.get("aci"))
     parts = []
-    if ndsi_v > 0.3:
+    motivo = eco.get("unavailable_reason")
+    if motivo:
+        parts.append(f"Indici ecoacustici non disponibili ({_esc(str(motivo))})")
+    if ndsi_v is None:
+        pass
+    elif ndsi_v > 0.3:
         parts.append("NDSI positivo indica predominanza biofonica")
     elif ndsi_v < -0.3:
         parts.append("NDSI negativo indica predominanza antropofonica")
     else:
         parts.append("NDSI vicino a zero, rapporto biofonia/antropofonia bilanciato")
-    if h_total > 0.80:
+    if h_total is None:
+        pass
+    elif h_total > 0.80:
         parts.append(f"entropia alta ({h_total:.2f}) indica paesaggio ricco")
     elif h_total < 0.50:
         parts.append(f"entropia bassa ({h_total:.2f}) indica paesaggio concentrato")
@@ -971,14 +992,16 @@ def _eco_radar_commentary(eco: dict) -> str:
     # summary precedenti e il motore maad tengono la soglia di prima.
     soglia_bi = config.BI_ELEVATO_SOMMA * (
         config.BI_FATTORE_BIN_KHZ if _bi_khz(eco) else 1.0)
-    if bi_v > soglia_bi:
+    if bi_v is not None and bi_v > soglia_bi:
         # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R04). Col radar il
         # PDF toglie la tabella degli indici, quindi la scala del BI si
         # dichiara qui, con la cifra decimale del radar.
         valore_bi = f"{bi_v:.1f} dB·kHz" if _bi_khz(eco) else f"{bi_v:.0f}"
         parts.append(f"BI elevato ({valore_bi}) supporta la lettura biofonica")
-    if aci_v > 100000:
+    if aci_v is not None and aci_v > 100000:
         parts.append(f"ACI alto ({aci_v:.0f}) segnala attività spettrale densa")
+    if not parts:
+        return "Indici ecoacustici non disponibili."
     return ". ".join(parts) + "."
 
 

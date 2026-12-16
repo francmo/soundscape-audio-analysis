@@ -270,14 +270,33 @@ def plot_structure_timeline(sections: list[dict], total_duration_s: float,
     return out_path
 
 
+def _numero_finito(valore):
+    """Numero finito o None. v0.21.1 (revisione di Astra sulla 0.21.1,
+    rilievo R04): un valore non numerico, come «n.d.», sollevava ValueError e
+    il PDF perdeva il radar. v0.22.0, vale per tutti gli assi, perché il
+    summary scrive None per un indice indisponibile."""
+    import math
+    if isinstance(valore, bool):
+        return None
+    try:
+        numero = float(valore)
+    except (TypeError, ValueError):
+        return None
+    return numero if math.isfinite(numero) else None
+
+
 def _bi_radar(eco: dict) -> float:
     """BI normalizzato 0-1 per il radar, sulla scala del summary, cioè 50000
     sulla somma dei bin e la stessa soglia per la larghezza del bin in kHz
-    per i valori in dB·kHz del motore legacy dalla v0.21.0."""
+    per i valori in dB·kHz del motore legacy dalla v0.21.0. v0.22.0, un BI
+    indisponibile sta a metà raggio, come ADI."""
     from .ecoacoustic import bi_in_db_khz
+    bi = _numero_finito(eco.get("bi"))
+    if bi is None:
+        return 0.5
     scala = config.BI_RADAR_SCALA_SOMMA * (
         config.BI_FATTORE_BIN_KHZ if bi_in_db_khz(eco) else 1.0)
-    return min(max(float(eco.get("bi") or 0.0), 0.0) / scala, 1.0)
+    return min(max(bi, 0.0) / scala, 1.0)
 
 
 def plot_ecoacoustic_radar(eco: dict, out_path: Path,
@@ -303,20 +322,13 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
     Sostituisce la tabella numerica per una lettura rapida del profilo.
     """
     import math
-    aci = float(eco.get("aci") or 0.0)
-    ndsi_val = float((eco.get("ndsi") or {}).get("ndsi") or 0.0)
-    h_total = float((eco.get("h_entropy") or {}).get("h_total") or 0.0)
-    bi_val = float(eco.get("bi") or 0.0)
-
-    def _numero_finito(valore):
-        # v0.21.1 (revisione di Astra sulla 0.21.1, rilievo R04). Un valore
-        # non numerico, come «n.d.», sollevava ValueError e il PDF perdeva il
-        # radar; ora vale come dato mancante.
-        try:
-            numero = float(valore)
-        except (TypeError, ValueError):
-            return None
-        return numero if math.isfinite(numero) else None
+    # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R09). Un indice
+    # indisponibile (None) esce «n.d.» a metà raggio, come ADI; fino alla
+    # 0.21.1 valeva 0 e si confondeva con lo zero misurato.
+    aci = _numero_finito(eco.get("aci"))
+    ndsi_val = _numero_finito((eco.get("ndsi") or {}).get("ndsi"))
+    h_total = _numero_finito((eco.get("h_entropy") or {}).get("h_total"))
+    bi_val = _numero_finito(eco.get("bi"))
 
     adi_val = _numero_finito((eco.get("adi_aei") or {}).get("adi"))
     if adi_val is None:
@@ -325,18 +337,24 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
 
     axes = ["ACI", "NDSI", "H", "BI", "ADI"]
     norm_values = [
-        min(math.log10(max(aci, 0) + 1) / 5.5, 1.0),
-        max(0.0, min(1.0, (ndsi_val + 1.0) / 2.0)),
-        max(0.0, min(1.0, h_total)),
+        min(math.log10(max(aci, 0) + 1) / 5.5, 1.0) if aci is not None else 0.5,
+        max(0.0, min(1.0, (ndsi_val + 1.0) / 2.0)) if ndsi_val is not None else 0.5,
+        max(0.0, min(1.0, h_total)) if h_total is not None else 0.5,
         _bi_radar(eco),
         min(max(adi_val, 0) / 3.0, 1.0) if adi_val is not None else 0.5,
     ]
 
+    if bi_val is None:
+        etichetta_bi = "n.d."
+    elif bi_in_db_khz(eco):
+        etichetta_bi = f"{bi_val:.1f} dB·kHz"
+    else:
+        etichetta_bi = f"{bi_val:.1f}"
     raw_labels = [
-        f"{aci:.0f}",
-        f"{ndsi_val:+.2f}",
-        f"{h_total:.2f}",
-        f"{bi_val:.1f} dB·kHz" if bi_in_db_khz(eco) else f"{bi_val:.1f}",
+        f"{aci:.0f}" if aci is not None else "n.d.",
+        f"{ndsi_val:+.2f}" if ndsi_val is not None else "n.d.",
+        f"{h_total:.2f}" if h_total is not None else "n.d.",
+        etichetta_bi,
         f"{adi_val:.2f}" if adi_val is not None else "n.d.",
     ]
 

@@ -690,6 +690,20 @@ ECO_ANTHROPOPHONY_BAND = (1000, 2000)
 # accettabili documentati nel research log.
 ECO_BACKEND = "legacy"
 
+# v0.22.0 (revisione di Astra sulla 0.21.0, rilievo R07, e sulla 0.21.1,
+# rilievo R09). Lunghezza minima del segnale per gli indici ecoacustici, due
+# finestre di analisi (2048 campioni più un passo di 1024), circa 0,14 s a
+# 22050 Hz. Sotto, e con campioni non finiti, i due motori restituiscono gli
+# indici a None con il motivo in `unavailable_reason`; fino alla 0.21.1 il
+# motore maad cadeva sotto i 3072 campioni e il legacy dava valori senza
+# senso (su un campione NDSI 0,714 e ADI ln 10).
+ECO_CAMPIONI_MINIMI = 3072
+
+# Parametri di serie di ADI e AEI nei due motori (Villanueva-Rivera 2011).
+ADI_FREQ_MASSIMA_HZ = 10000.0
+ADI_SOGLIA_DB = -50.0
+ADI_PASSO_HZ = 1000.0
+
 # v0.21.1 (revisione di Astra sulla 0.21.1, rilievi R02 e N01). Revisione del
 # calcolo, cioè l'ultima versione che ha cambiato un valore scritto nel
 # summary. Il summary la porta in `calc_revision`; la cache dei report e le
@@ -705,6 +719,8 @@ REVISIONE_CALCOLO = "0.21.1"
 # si moltiplicano per la larghezza del bin in kHz; per i summary precedenti e
 # per il motore maad restano quelle di prima.
 BI_UNITA_KHZ = "dB·kHz"
+# Scala del BI del motore maad (modo soundecology di scikit-maad).
+BI_UNITA_MAAD = "scikit-maad, soundecology"
 BI_FATTORE_BIN_KHZ = (22050 / 2048) / 1000.0
 BI_RADAR_SCALA_SOMMA = 50000.0
 BI_ELEVATO_SOMMA = 20000.0

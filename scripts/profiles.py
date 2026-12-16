@@ -161,10 +161,14 @@ def build_profile_from_audio(
         ndsi_list.append(eco["ndsi"]["ndsi"])
         onsets.append(spec["onsets"]["events_per_sec"])
 
+    # v0.22.0, un indice indisponibile (None) resta fuori da media e
+    # deviazione, come un file senza LUFS.
     def avg(vals):
+        vals = [v for v in vals if v is not None]
         return round(float(np.mean(vals)), 3) if vals else None
 
     def std(vals):
+        vals = [v for v in vals if v is not None]
         return round(float(np.std(vals)), 3) if vals else None
 
     merged_bands = {}

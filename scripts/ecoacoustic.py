@@ -366,9 +366,9 @@ def compute_bioacoustic_index(
 def compute_adi_aei(
     y: np.ndarray,
     sr: int,
-    max_freq: float = 10000,
-    db_threshold: float = -50.0,
-    freq_step: float = 1000.0,
+    max_freq: float = config.ADI_FREQ_MASSIMA_HZ,
+    db_threshold: float = config.ADI_SOGLIA_DB,
+    freq_step: float = config.ADI_PASSO_HZ,
     n_fft: int = 2048,
 ) -> dict:
     """ADI e AEI (Villanueva-Rivera et al. 2011).
@@ -446,6 +446,59 @@ def _ecoacoustic_summary_legacy(y: np.ndarray, sr: int, extended: bool = False) 
     return out
 
 
+def motivo_indici_indisponibili(y: np.ndarray) -> str | None:
+    """Perché gli indici ecoacustici non si calcolano su `y`, None se si
+    calcolano.
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievo R07, e sulla 0.21.1,
+    rilievo R09). Sotto due finestre di analisi (`config.ECO_CAMPIONI_MINIMI`)
+    il motore maad cadeva con IndexError o ValueError e il legacy dava valori
+    senza senso; con campioni non finiti il legacy alzava l'errore di librosa
+    e maad prendeva lo spettro per silenzio. La finitezza si legge con una
+    somma in doppia precisione, senza la matrice booleana grande quanto il
+    segnale.
+    """
+    n = int(np.size(y))
+    if n < config.ECO_CAMPIONI_MINIMI:
+        return (f"segnale di {n} campioni, sotto le due finestre di analisi "
+                f"({config.ECO_CAMPIONI_MINIMI} campioni)")
+    somma = float(np.add.reduce(np.ravel(y), dtype=np.float64))
+    if not np.isfinite(somma):
+        return "campioni non finiti nel segnale"
+    return None
+
+
+def indici_indisponibili(sr: int, extended: bool, motore: str, motivo: str) -> dict:
+    """Dict standard degli indici con tutti i valori a None e il motivo.
+
+    v0.22.0. Il dato indisponibile è None, distinto dallo zero misurato, che
+    resta per il silenzio digitale; i lettori scrivono «n.d.»."""
+    out = {
+        "aci": None,
+        "ndsi": {
+            "ndsi": None,
+            "biophony_energy": None,
+            "anthropophony_energy": None,
+            "biophony_band_hz": list(config.ECO_BIOPHONY_BAND),
+            "anthropophony_band_hz": list(config.ECO_ANTHROPOPHONY_BAND),
+        },
+        "h_entropy": {"h_total": None, "h_temporal": None, "h_spectral": None},
+        "bi": None,
+        "bi_unit": config.BI_UNITA_MAAD if motore == "maad" else config.BI_UNITA_KHZ,
+        "unavailable_reason": motivo,
+    }
+    if extended:
+        max_f = min(config.ADI_FREQ_MASSIMA_HZ, sr / 2)
+        out["adi_aei"] = {
+            "adi": None,
+            "aei": None,
+            "bands_count": int(max_f // config.ADI_PASSO_HZ),
+            "freq_step_hz": config.ADI_PASSO_HZ,
+            "db_threshold": config.ADI_SOGLIA_DB,
+        }
+    return out
+
+
 def ecoacoustic_summary(y: np.ndarray, sr: int, extended: bool = False,
                         backend: str | None = None) -> dict:
     """Orchestrazione: calcola tutti gli indici principali.
@@ -462,7 +515,13 @@ def ecoacoustic_summary(y: np.ndarray, sr: int, extended: bool = False,
     Il flip del default a "maad" avverra' in v0.10.0 se il parity test passa.
     """
     chosen = backend or config.ECO_BACKEND
-    if chosen == "maad":
+    motore = "maad" if chosen == "maad" else "legacy"
+    # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo R07). Segnale troppo
+    # corto o con campioni non finiti, indici a None nei due motori.
+    motivo = motivo_indici_indisponibili(y)
+    if motivo is not None:
+        res = indici_indisponibili(sr, extended, motore, motivo)
+    elif chosen == "maad":
         from .ecoacoustic_maad import ecoacoustic_summary_maad
         res = ecoacoustic_summary_maad(y, sr, extended=extended)
     else:

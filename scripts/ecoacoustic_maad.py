@@ -66,6 +66,27 @@ def _is_silent(Sxx: np.ndarray) -> bool:
     return not bool(np.fmax.reduce(a, axis=None) > 0)
 
 
+def _spettro_finito(Sxx: np.ndarray) -> bool:
+    """Vero se lo spettrogramma ha solo valori finiti.
+
+    v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R09). Uno spettro con
+    NaN è un dato indisponibile, distinto dal silenzio; la guardia del
+    silenzio legge il massimo senza i NaN e lo prendeva per silenzio. La somma
+    in doppia precisione è una riduzione, senza matrici temporanee."""
+    a = np.asarray(Sxx)
+    if a.size == 0:
+        return True
+    return bool(np.isfinite(np.sum(a, dtype=np.float64)))
+
+
+def _finito_o_none(v, cifre: int):
+    """Valore arrotondato se finito, None se la libreria dà NaN o infinito
+    (v0.22.0, rilievo R09 di Astra sulla 0.21.1; fino alla 0.21.1 valeva 0,
+    confuso con lo zero misurato)."""
+    v = float(v)
+    return round(v, cifre) if np.isfinite(v) else None
+
+
 def compute_aci(y: np.ndarray, sr: int,
                 j_seconds: float = 5.0,  # ignorato in maad 1.4.3 (non esposto)
                 min_freq: float = 2000,
@@ -81,6 +102,10 @@ def compute_aci(y: np.ndarray, sr: int,
     """
     from maad.features import acoustic_complexity_index
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    # v0.22.0, uno spettro con valori non finiti è indisponibile per intero,
+    # anche quando il guasto sta fuori dalla banda.
+    if not _spettro_finito(Sxx):
+        return None
     band = (fn >= min_freq) & (fn <= max_freq)
     if not band.any():
         return 0.0
@@ -88,9 +113,7 @@ def compute_aci(y: np.ndarray, sr: int,
     if _is_silent(Sxx_band):
         return 0.0
     _, _, aci_total = acoustic_complexity_index(Sxx_band)
-    if np.isnan(aci_total) or np.isinf(aci_total):
-        return 0.0
-    return round(float(aci_total), 2)
+    return _finito_o_none(aci_total, 2)
 
 
 def compute_ndsi(y: np.ndarray, sr: int,
@@ -104,6 +127,14 @@ def compute_ndsi(y: np.ndarray, sr: int,
     """
     from maad.features import soundscape_index
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    if not _spettro_finito(Sxx):
+        return {
+            "ndsi": None,
+            "biophony_energy": None,
+            "anthropophony_energy": None,
+            "biophony_band_hz": list(bio_band),
+            "anthropophony_band_hz": list(antro_band),
+        }
     if _is_silent(Sxx):
         return {
             "ndsi": 0.0,
@@ -117,12 +148,10 @@ def compute_ndsi(y: np.ndarray, sr: int,
         flim_bioPh=tuple(bio_band),
         flim_antroPh=tuple(antro_band),
     )
-    def _safe(v):
-        return 0.0 if (np.isnan(v) or np.isinf(v)) else float(v)
     return {
-        "ndsi": round(_safe(ndsi), 3),
-        "biophony_energy": round(_safe(bioph), 3),
-        "anthropophony_energy": round(_safe(anthph), 3),
+        "ndsi": _finito_o_none(ndsi, 3),
+        "biophony_energy": _finito_o_none(bioph, 3),
+        "anthropophony_energy": _finito_o_none(anthph, 3),
         "biophony_band_hz": list(bio_band),
         "anthropophony_band_hz": list(antro_band),
     }
@@ -151,6 +180,8 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
     """
     from maad.features import temporal_entropy, spectral_entropy
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    if not _spettro_finito(Sxx):
+        return {"h_total": None, "h_temporal": None, "h_spectral": None}
     if _is_silent(Sxx):
         return {"h_total": 0.0, "h_temporal": 0.0, "h_spectral": 0.0}
     H_t = float(temporal_entropy(y, compatibility="QUT"))
@@ -167,7 +198,9 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
     # (EAS, ECU, ECV, EPS, EPS_KURT, EPS_SKEW). EAS convertito a Sueur: 1-EAS.
     eas = float(se_tuple[0]) if isinstance(se_tuple, tuple) else float(se_tuple)
     if not np.isfinite(eas):
-        eas = 1.0  # worst case: H_f = 0
+        # v0.22.0 (rilievo R09 di Astra sulla 0.21.1). EAS non finito è un
+        # dato indisponibile; fino alla 0.21.1 valeva 1, cioè H_f = 0.
+        return {"h_total": None, "h_temporal": round(H_t, 4), "h_spectral": None}
     H_f = 1.0 - eas
     H = H_t * H_f
     return {
@@ -183,18 +216,18 @@ def compute_bioacoustic_index(y: np.ndarray, sr: int,
     """BI (Boelman et al. 2007) via scikit-maad, compatibilita' soundecology R."""
     from maad.features import bioacoustics_index
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    if not _spettro_finito(Sxx):
+        return None
     if _is_silent(Sxx):
         return 0.0
     bi = bioacoustics_index(Sxx, fn, flim=(lo, hi), R_compatible="soundecology")
-    if np.isnan(bi) or np.isinf(bi):
-        return 0.0
-    return round(float(bi), 2)
+    return _finito_o_none(bi, 2)
 
 
 def compute_adi_aei(y: np.ndarray, sr: int,
-                    max_freq: float = 10000,
-                    db_threshold: float = -50.0,
-                    freq_step: float = 1000.0,
+                    max_freq: float = config.ADI_FREQ_MASSIMA_HZ,
+                    db_threshold: float = config.ADI_SOGLIA_DB,
+                    freq_step: float = config.ADI_PASSO_HZ,
                     n_fft: int = 2048) -> dict:
     """ADI/AEI (Villanueva-Rivera et al. 2011) via scikit-maad.
 
@@ -205,6 +238,14 @@ def compute_adi_aei(y: np.ndarray, sr: int,
     from maad.features import acoustic_diversity_index, acoustic_eveness_index
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
     max_f = float(min(max_freq, sr / 2))
+    if not _spettro_finito(Sxx):
+        return {
+            "adi": None,
+            "aei": None,
+            "bands_count": int(max_f // freq_step),
+            "freq_step_hz": freq_step,
+            "db_threshold": db_threshold,
+        }
     if _is_silent(Sxx):
         # v0.21.0 (rilievi A18 e R21). Sul silenzio maad dà il massimo di ADI
         # (ln 10) come faceva il legacy; nessuna banda è occupata, quindi 0.
@@ -232,13 +273,12 @@ def compute_adi_aei(y: np.ndarray, sr: int,
         dB_threshold=db_threshold,
     )
     n_bands = int(max_f // freq_step)
-    # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R09). Un valore non
-    # finito della libreria vale 0, come nelle altre funzioni del modulo.
-    adi = float(adi) if np.isfinite(adi) else 0.0
-    aei = float(aei) if np.isfinite(aei) else 0.0
+    # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R09). Un valore non
+    # finito della libreria è un dato indisponibile, None; fino alla 0.21.1
+    # valeva 0, e il radar lo leggeva come misura.
     return {
-        "adi": round(adi, 4),
-        "aei": round(aei, 4),
+        "adi": _finito_o_none(adi, 4),
+        "aei": _finito_o_none(aei, 4),
         "bands_count": n_bands,
         "freq_step_hz": freq_step,
         "db_threshold": db_threshold,
@@ -258,7 +298,7 @@ def ecoacoustic_summary_maad(y: np.ndarray, sr: int, extended: bool = False) -> 
         "bi": compute_bioacoustic_index(y, sr),
         # v0.21.0, la scala del BI di maad (modo soundecology) è un'altra,
         # dichiarata qui perché i lettori non le applichino le soglie in dB·kHz.
-        "bi_unit": "scikit-maad, soundecology",
+        "bi_unit": config.BI_UNITA_MAAD,
     }
     if extended:
         out["adi_aei"] = compute_adi_aei(y, sr)

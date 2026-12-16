@@ -132,7 +132,9 @@ def compute_ndsi(
     v0.22.0 (misura dell'08/12/2026 sui segnali attenuati). Il rapporto si
     calcola senza la costante 1e-12 al denominatore, che sotto i -140 dBFS
     portava l'NDSI verso 0; con le due energie nulle, silenzio digitale,
-    vale 0.
+    vale 0. Uguale al variare del guadagno fino a 1e-20, verificato; più in
+    basso la potenza in singola precisione si annulla e l'NDSI vale 0 come
+    sul silenzio (revisione di Astra sulla 0.22.0, rilievo N02).
     """
     import librosa
     psd = np.mean(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2)) ** 2, axis=1)
@@ -399,8 +401,13 @@ def compute_bioacoustic_index(
     decibel è relativo, `BI_PAVIMENTO_RELATIVO` sotto il massimo della banda
     (120 dB), al posto della costante assoluta 1e-12, che sotto i -140 dBFS
     schiacciava lo spettro e cambiava il BI col guadagno; così l'area resta
-    la stessa a ogni guadagno e un bin a potenza nulla sta al pavimento. Con
-    la banda senza energia il BI vale 0.
+    la stessa al variare del guadagno, verificato fino a 1e-20, e un bin a
+    potenza nulla sta al pavimento. Con la banda senza energia il BI vale 0.
+    Sui segnali con bin nulli nella banda il valore cambia anche ai livelli
+    ordinari, perché quei bin stavano a -120 dB assoluti e ora stanno 120 dB
+    sotto il massimo della banda (revisione di Astra sulla 0.22.0, rilievo
+    N01: tre impulsi in 4096 campioni, picco a -6 dBFS, 487,19 nella 0.21.1
+    e 532,30 qui); sui 34 file dell'insieme fissato nessun valore cambia.
     """
     import librosa
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
@@ -409,12 +416,15 @@ def compute_bioacoustic_index(
     mask = (freqs >= lo) & (freqs <= hi)
     if not mask.any():
         return 0.0
-    potenza_banda = potenza[mask]
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N02). La banda si
+    # porta in doppia precisione prima del pavimento: in singola il pavimento
+    # di un massimo vicino a 1e-37 scendeva sotto il minimo positivo e si
+    # azzerava, e un bin nullo dava -inf e un BI NaN.
+    potenza_banda = potenza[mask].astype(np.float64)
     massimo = float(potenza_banda.max())
     if not massimo > 0:
         return 0.0
-    band = 10 * np.log10(np.maximum(potenza_banda,
-                                    potenza_banda.dtype.type(massimo * BI_PAVIMENTO_RELATIVO)))
+    band = 10 * np.log10(np.maximum(potenza_banda, massimo * BI_PAVIMENTO_RELATIVO))
     bin_khz = float(freqs[1] - freqs[0]) / 1000.0
     bi = float(np.sum(band - band.min())) * bin_khz
     return round(bi, 2)

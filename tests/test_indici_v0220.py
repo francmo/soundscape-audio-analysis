@@ -651,3 +651,32 @@ def test_radar_dichiara_la_scala_di_maad(tmp_path, monkeypatch):
            "bi": 1000.0, "bi_unit": "scikit-maad, soundecology, ampiezza"}
     plot_ecoacoustic_radar(eco, tmp_path / "radar.png")
     assert dict(e.split("\n", 1) for e in etichette)["BI"] == "1000.0 scikit-maad"
+
+
+
+# ===========================================================================
+# Revisione di Astra sulla 0.22.0 (lotto X0220): BI del legacy coi bin nulli
+# e ai guadagni estremi (rilievi N01 e N02)
+# ===========================================================================
+
+def test_bi_legacy_con_bin_nulli_e_pavimento_relativo():
+    """Rilievo N01. Il controesempio di Astra, tre impulsi in 4096 campioni
+    con picco a -6 dBFS e 139 bin nulli nella banda: 487,19 con la costante
+    assoluta della 0.21.1, 532,30 col pavimento 120 dB sotto il massimo della
+    banda. Il cambio è voluto e dichiarato nel CHANGELOG."""
+    from scripts.ecoacoustic import compute_bioacoustic_index
+    y = np.zeros(4096, dtype=np.float32)
+    y[0], y[512], y[1024] = -0.25, 0.5, -0.25
+    assert compute_bioacoustic_index(y, SR) == 532.30
+
+
+@pytest.mark.parametrize("guadagno", [1e-15, 1e-18, 1e-20])
+def test_ndsi_e_bi_del_legacy_fino_a_guadagno_1e_20(guadagno):
+    """Rilievo N02. Il dominio verificato arriva a guadagno 1e-20; la 0.21.1
+    dava BI 0 già a 1e-15, e un pavimento in singola precisione poteva
+    azzerarsi e dare un BI NaN."""
+    from scripts.ecoacoustic import compute_bioacoustic_index, compute_ndsi
+    y = _rumore(5 * SR, seme=3)
+    basso = y * np.float32(guadagno)
+    assert compute_bioacoustic_index(basso, SR) == compute_bioacoustic_index(y, SR)
+    assert compute_ndsi(basso, SR)["ndsi"] == compute_ndsi(y, SR)["ndsi"]

@@ -287,3 +287,30 @@ def test_guardia_commento_del_radar_nel_dominio():
     testo = _eco_radar_commentary(_eco_letto(domain_gate=gate))
     assert testo.startswith("NDSI positivo indica predominanza biofonica")
     assert "BI elevato (300.0 dB·kHz) supporta la lettura biofonica" in testo
+
+
+# ===========================================================================
+# NDSI e BI del motore legacy sotto i -140 dBFS (misura dell'08/12/2026)
+# ===========================================================================
+
+def test_ndsi_e_bi_del_legacy_indipendenti_dal_guadagno():
+    """Le costanti 1e-12 di NDSI e BI cambiavano i due indici a guadagno 1e-7
+    (circa -160 dBFS), dove ACI, H e ADI del legacy restavano uguali."""
+    from scripts.ecoacoustic import compute_bioacoustic_index, compute_ndsi
+    y = _rumore(10 * SR, seme=3)
+    basso = y * np.float32(1e-7)
+    ndsi_pieno, ndsi_basso = compute_ndsi(y, SR)["ndsi"], compute_ndsi(basso, SR)["ndsi"]
+    bi_pieno, bi_basso = compute_bioacoustic_index(y, SR), compute_bioacoustic_index(basso, SR)
+    # Riferimento non nullo a guadagno pieno, così un indice sempre a zero
+    # non passa.
+    assert ndsi_pieno > 0.5 and bi_pieno > 1.0
+    assert ndsi_basso == ndsi_pieno
+    assert bi_basso == bi_pieno
+
+
+def test_guardia_ndsi_e_bi_del_legacy_sul_silenzio():
+    """Prova di guardia. Sul silenzio digitale NDSI e BI del legacy valgono 0."""
+    from scripts.ecoacoustic import compute_bioacoustic_index, compute_ndsi
+    zeri = np.zeros(2 * SR, dtype=np.float32)
+    assert compute_ndsi(zeri, SR)["ndsi"] == 0.0
+    assert compute_bioacoustic_index(zeri, SR) == 0.0

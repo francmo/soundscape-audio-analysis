@@ -105,6 +105,11 @@ def compute_ndsi(
 
     Rapporto: (Biophony - Anthropophony) / (Biophony + Anthropophony)
     Intervallo -1 (solo antropofonia) a +1 (solo biofonia).
+
+    v0.22.0 (misura dell'08/12/2026 sui segnali attenuati). Il rapporto si
+    calcola senza la costante 1e-12 al denominatore, che sotto i -140 dBFS
+    portava l'NDSI verso 0; con le due energie nulle, silenzio digitale,
+    vale 0.
     """
     import librosa
     psd = np.mean(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2)) ** 2, axis=1)
@@ -114,8 +119,8 @@ def compute_ndsi(
         return float(np.sum(psd[mask]))
     A = band_energy(*antro_band)
     B = band_energy(*bio_band)
-    denom = A + B + 1e-12
-    ndsi = (B - A) / denom
+    denom = A + B
+    ndsi = (B - A) / denom if denom > 0 else 0.0
     return {
         "ndsi": round(ndsi, 3),
         "biophony_energy": round(B, 3),
@@ -333,6 +338,11 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
     }
 
 
+# Pavimento dei decibel del BI, relativo al massimo della banda (v0.22.0):
+# 1e-12 in potenza, cioè 120 dB sotto il massimo.
+BI_PAVIMENTO_RELATIVO = 1e-12
+
+
 def compute_bioacoustic_index(
     y: np.ndarray, sr: int, lo: float = 2000, hi: float = 8000, n_fft: int = 2048
 ) -> float:
@@ -349,15 +359,27 @@ def compute_bioacoustic_index(
     stesso ordinamento fra i file. Le implementazioni di riferimento
     divergono, soundecology divide la somma per la larghezza del bin e
     scikit-maad nella sua versione la moltiplica.
+
+    v0.22.0 (misura dell'08/12/2026 sui segnali attenuati). Il pavimento dei
+    decibel è relativo, `BI_PAVIMENTO_RELATIVO` sotto il massimo della banda
+    (120 dB), al posto della costante assoluta 1e-12, che sotto i -140 dBFS
+    schiacciava lo spettro e cambiava il BI col guadagno; così l'area resta
+    la stessa a ogni guadagno e un bin a potenza nulla sta al pavimento. Con
+    la banda senza energia il BI vale 0.
     """
     import librosa
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
-    spectrum_db = 10 * np.log10(np.mean(S ** 2, axis=1) + 1e-12)
+    potenza = np.mean(S ** 2, axis=1)
     freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     mask = (freqs >= lo) & (freqs <= hi)
     if not mask.any():
         return 0.0
-    band = spectrum_db[mask]
+    potenza_banda = potenza[mask]
+    massimo = float(potenza_banda.max())
+    if not massimo > 0:
+        return 0.0
+    band = 10 * np.log10(np.maximum(potenza_banda,
+                                    potenza_banda.dtype.type(massimo * BI_PAVIMENTO_RELATIVO)))
     bin_khz = float(freqs[1] - freqs[0]) / 1000.0
     bi = float(np.sum(band - band.min())) * bin_khz
     return round(bi, 2)

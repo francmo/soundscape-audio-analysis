@@ -148,11 +148,13 @@ def compute_ndsi(
     v0.22.0 (misura dell'08/12/2026 sui segnali attenuati). Il rapporto si
     calcola senza la costante 1e-12 al denominatore, che sotto i -140 dBFS
     portava l'NDSI verso 0; con le due energie nulle, silenzio digitale,
-    vale 0. Uguale al variare del guadagno fino a 1e-20 (circa -420 dBFS per
-    un rumore a -20 dBFS), verificato; sotto un'ampiezza di spettro di 1e-12
-    la matrice si riscala sul suo massimo prima del quadrato, così i bin
-    deboli restano sopra il minimo della singola precisione (revisione di
-    Astra sulla 0.22.0, rilievo N02, e passata di Argon, rilievo A02).
+    vale 0. Sotto un'ampiezza di spettro di 1e-12 la matrice si riscala sul
+    suo massimo prima del quadrato, così i bin deboli restano sopra il minimo
+    della singola precisione (revisione di Astra sulla 0.22.0, rilievo N02, e
+    passata di Argon, rilievo A02). Uguale al variare del guadagno fino a
+    1e-40, finché i campioni esistono in singola precisione (un rumore a -20
+    dBFS portato a -820 dBFS); a 1e-45 i campioni del rumore si annullano e
+    l'NDSI vale 0 come sul silenzio (misura del 16/12/2026).
     """
     import librosa
     S, scala = _spettro_riscalato(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2)))
@@ -422,9 +424,12 @@ def compute_bioacoustic_index(
     decibel è relativo, `BI_PAVIMENTO_RELATIVO` sotto il massimo della banda
     (120 dB), al posto della costante assoluta 1e-12, che sotto i -140 dBFS
     schiacciava lo spettro e cambiava il BI col guadagno; così l'area resta
-    la stessa al variare del guadagno, verificato fino a 1e-20 (circa -420
-    dBFS per un rumore a -20 dBFS), e un bin a potenza nulla sta al
-    pavimento. Con la banda senza energia il BI vale 0.
+    la stessa al variare del guadagno, e un bin a potenza nulla sta al
+    pavimento. Con lo spettro riscalato sotto un'ampiezza di 1e-12 (passata
+    di Argon, rilievo A02) il BI resta uguale fino a un guadagno di 1e-40,
+    finché i campioni esistono in singola precisione (un rumore a -20 dBFS
+    portato a -820 dBFS, misura del 16/12/2026). Con la banda senza energia
+    il BI vale 0.
     Sui segnali con bin nulli nella banda il valore cambia anche ai livelli
     ordinari, perché quei bin stavano a -120 dB assoluti e ora stanno 120 dB
     sotto il massimo della banda (revisione di Astra sulla 0.22.0, rilievo

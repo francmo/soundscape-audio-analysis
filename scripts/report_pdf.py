@@ -3,6 +3,7 @@
 Prende in input il summary dict completo + percorso output + profile match
 + testo dell'agente (opzionale) e costruisce il PDF multi-sezione.
 """
+import math
 from pathlib import Path
 from datetime import date
 from typing import Any
@@ -193,7 +194,8 @@ def _build_timbre_table(timbre: dict, onsets: dict, hifi: dict, styles) -> Table
         [PARAMETRI["flatness"], _fmt(timbre.get("spectral_flatness"), "{:.4f}"), "0 tonale, 1 rumoroso"],
         [PARAMETRI["flux"], _fmt(timbre.get("spectral_flux"), "{:.4f}"), "variazione spettrale nel tempo"],
         [PARAMETRI["zcr"], _fmt(timbre.get("zero_crossing_rate"), "{:.4f}"), "proxy transienti"],
-        [PARAMETRI["onset_density"], f"{onsets.get('events_count', 0)} ({onsets.get('events_per_sec', 0):.2f}/s)", onsets.get("density_label", "")],
+        # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A10), densità null.
+        [PARAMETRI["onset_density"], f"{onsets.get('events_count', 0)} ({_fmt(onsets.get('events_per_sec'), '{:.2f}/s')})", onsets.get("density_label", "")],
         ["Hi-Fi / Lo-Fi", hifi.get("label", ""), f"score {hifi.get('score_5', 0)}/5"],
     ]
     return report_styles.styled_table(rows, [45 * mm, 50 * mm, 65 * mm], styles)
@@ -400,13 +402,13 @@ def _merge_panns_timeline(timeline: list[dict]) -> list[dict]:
         others = [t.get("name") for t in top[1:] if t.get("name")]
         if merged and merged[-1]["top1"] == name:
             m = merged[-1]
-            m["t_end_s"] = float(seg.get("t_end_s", m["t_end_s"]))
+            m["t_end_s"] = float(seg.get("t_end_s") or m["t_end_s"])
             m["scores"].append(score)
             m["others"].extend(others)
         else:
             merged.append({
-                "t_start_s": float(seg.get("t_start_s", 0.0)),
-                "t_end_s": float(seg.get("t_end_s", 0.0)),
+                "t_start_s": float(seg.get("t_start_s") or 0.0),
+                "t_end_s": float(seg.get("t_end_s") or 0.0),
                 "top1": name,
                 "scores": [score],
                 "others": list(others),
@@ -555,7 +557,7 @@ def _build_clap_block(clap: dict, styles) -> list:
     timeline = clap.get("timeline", [])
     if timeline:
         story.append(Paragraph(
-            f"<i>Timeline tag per segmento di {clap.get('segment_seconds', 10.0):.0f} s "
+            f"<i>Timeline tag per segmento di {float(clap.get('segment_seconds') or 10.0):.0f} s "
             f"disponibile in `summary.json` ({len(timeline)} finestre). "
             f"La sintesi grafica a colori è nella Partitura grafica.</i>",
             styles["caption"],
@@ -564,6 +566,11 @@ def _build_clap_block(clap: dict, styles) -> list:
 
 
 def _fmt_time(seconds: float) -> str:
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A10), un istante null
+    # si scrive n.d.
+    if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) \
+            or not math.isfinite(seconds):
+        return "n.d."
     m = int(seconds) // 60
     s = int(seconds) % 60
     return f"{m:02d}:{s:02d}"
@@ -635,9 +642,10 @@ def _build_speech_block(speech: dict, base_name: str, styles) -> list:
     device = speech.get("device", "")
     compute_type = speech.get("compute_type", "")
     lang = speech.get("language_detected", "?")
-    prob = float(speech.get("language_probability", 0.0))
-    dur_speech = float(speech.get("duration_speech_s", 0.0))
-    dur_total = float(speech.get("duration_total_s", 0.0))
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A10), null come zero.
+    prob = float(speech.get("language_probability") or 0.0)
+    dur_speech = float(speech.get("duration_speech_s") or 0.0)
+    dur_total = float(speech.get("duration_total_s") or 0.0)
     pct = (dur_speech / dur_total * 100.0) if dur_total > 0 else 0.0
     n_vad = int(speech.get("n_vad_segments", 0))
 
@@ -818,7 +826,7 @@ def _build_structure_block(structure: dict, timeline_path: Path | None, styles) 
         return story
 
     n = len(sections)
-    win = float(structure.get("window_seconds", config.STRUCTURE_WINDOW_S))
+    win = float(structure.get("window_seconds") or config.STRUCTURE_WINDOW_S)
     header = (
         f"Identificate <b>{n}</b> sezioni significative via changepoint "
         f"detection deterministico su gradiente RMS, centroide, flatness "
@@ -864,7 +872,7 @@ def _build_structure_block(structure: dict, timeline_path: Path | None, styles) 
             s.get("id", ""),
             _fmt_time(s.get("t_start_s", 0)),
             _fmt_time(s.get("t_end_s", 0)),
-            f"{s.get('duration_s', 0):.0f} s",
+            _fmt(s.get('duration_s'), "{:.0f} s"),
             sig_label,
             krause,
             _fmt(s.get("mean_rms_db"), "{:+.1f}"),
@@ -1338,13 +1346,13 @@ def _build_narrative_by_section(structure: dict, narrative: dict, styles) -> lis
         return "denso"
 
     for sec in sections:
-        t_s = float(sec.get("t_start_s", 0.0))
-        t_e = float(sec.get("t_end_s", 0.0))
+        t_s = float(sec.get("t_start_s") or 0.0)
+        t_e = float(sec.get("t_end_s") or 0.0)
         sig_label = _esc((sec.get("signature_label") or "").strip())
         header = (
             f"<b>{sec.get('id','')}</b> "
             f"({_fmt_time(t_s)} - {_fmt_time(t_e)}, "
-            f"{sec.get('duration_s', 0):.0f} s"
+            + _fmt(sec.get('duration_s'), "{:.0f} s")
             + (f", {sig_label}" if sig_label else "")
             + ")"
         )
@@ -1353,7 +1361,7 @@ def _build_narrative_by_section(structure: dict, narrative: dict, styles) -> lis
         # Aggregazione deterministica dalle finestre interne
         within = [
             s for s in segments
-            if float(s.get("t_end_s", 0.0)) > t_s and float(s.get("t_start_s", 0.0)) < t_e
+            if float(s.get("t_end_s") or 0.0) > t_s and float(s.get("t_start_s") or 0.0) < t_e
         ]
         n_win = len(within)
 

@@ -384,6 +384,28 @@ def test_heatmap_scrive_nd_per_una_quota_mancante(tmp_path, monkeypatch):
     assert not any(t == "nan" for t, _ in testi)
 
 
+def test_barre_di_corpus_con_nd_per_lufs_e_dinamica_mancanti(tmp_path, monkeypatch):
+    """Rilievo A06. Un LUFS o una gamma dinamica null diventavano 0, una barra
+    inventata; ora la barra manca e l'etichetta è n.d."""
+    import matplotlib.axes
+    from scripts import comparison_plots as cp
+    testi = []
+    orig = matplotlib.axes.Axes.text
+
+    def cattura(self, x, y, s, *a, **k):
+        testi.append(s)
+        return orig(self, x, y, s, *a, **k)
+
+    monkeypatch.setattr(matplotlib.axes.Axes, "text", cattura)
+    summaries = [{"metadata": {"filename": f"{n}.wav"},
+                  "technical": {"lufs": {"integrated_lufs": v}, "levels": {"dynamic_range_db": v}}}
+                 for n, v in (("a", None), ("b", -20.0))]
+    voci = cp.extract_entries(summaries)
+    cp.plot_lufs_bar(voci, tmp_path / "l.png")
+    cp.plot_dynamic_range_bar(voci, tmp_path / "d.png")
+    assert testi.count(" n.d.") == 2
+
+
 def test_radar_di_corpus_con_ndsi_non_numerico(tmp_path):
     """Rilievo A06. Uno NDSI booleano passava come 1 e una stringa faceva
     cadere il radar prima della normalizzazione."""

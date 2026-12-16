@@ -719,6 +719,13 @@ def test_bi_coi_bin_deboli_uguale_a_guadagno_1e_20():
     y = (0.5 * np.sin(2 * np.pi * 4000 * t)
          + 1e-5 * np.random.default_rng(2).standard_normal(t.size)).astype(np.float32)
     assert compute_bioacoustic_index(y * np.float32(1e-20), SR) == compute_bioacoustic_index(y, SR)
+    # A 1e-30 i campioni del rumore restano normali in singola precisione; la
+    # 0.21.1 e la prima stesura della 0.22.0 davano NDSI e BI 0.
+    from scripts.ecoacoustic import compute_ndsi
+    rumore = _rumore(10 * SR)
+    attenuato = rumore * np.float32(1e-30)
+    assert compute_ndsi(attenuato, SR)["ndsi"] == compute_ndsi(rumore, SR)["ndsi"]
+    assert compute_bioacoustic_index(attenuato, SR) == compute_bioacoustic_index(rumore, SR)
 
 
 @pytest.mark.parametrize("backend", ["legacy", "maad"])

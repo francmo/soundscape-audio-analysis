@@ -410,16 +410,30 @@ def test_pdf_e_payload_col_motivo_del_ripiego(tmp_path, monkeypatch):
 
 
 def test_pdf_coi_null_nel_precheck_nell_hum_e_nella_semantica(tmp_path):
-    """Rilievo A10. Precheck con LUFS non finito, picchi dell'hum e quote
-    semantiche null facevano cadere la formattazione del PDF."""
+    """Rilievo A10. Precheck con LUFS non finito, picchi dell'hum, quote
+    semantiche, densità degli eventi, sezioni, parlato e CLAP null facevano
+    cadere la formattazione del PDF."""
     from scripts import report_pdf, serialization
     summary = {"version": "0.22.0", "metadata": {"filename": "x.wav", "duration_s": 2.0},
                "technical": {"levels": {}, "lufs": {}, "clipping": {}, "dc_offset": {}},
                "hum": {"peaks": [{"target_hz": 50, "found_hz": None, "magnitude_db": None,
                                   "ratio_db": None, "verdict": "assente"}],
                        "bin_hz": None},
-               "spectral": {"bands_schafer": {}, "timbre": {}, "onsets": {}, "hifi_lofi": {}},
+               "spectral": {"bands_schafer": {}, "timbre": {},
+                            "onsets": {"events_count": 3, "events_per_sec": None,
+                                       "density_label": "rada"},
+                            "hifi_lofi": {}},
                "ecoacoustic": {},
+               "structure": {"enabled": True, "window_seconds": None,
+                             "sections": [{"id": "S1", "t_start_s": None, "t_end_s": None,
+                                           "duration_s": None, "signature_label": "x",
+                                           "mean_rms_db": None}]},
+               "narrative": {"enabled": True,
+                             "segments": [{"t_start_s": None, "t_end_s": None,
+                                           "text": "segmento"}]},
+               "speech": {"enabled": True, "language": "it", "language_probability": None,
+                          "duration_speech_s": None, "duration_total_s": None,
+                          "segments": []},
                "semantic": {"enabled": True,
                             "precheck": {"requires_normalization": True, "lufs": float("-inf"),
                                          "threshold_lufs": -45, "gain_db": float("inf")},
@@ -427,7 +441,9 @@ def test_pdf_coi_null_nel_precheck_nell_hum_e_nella_semantica(tmp_path):
                                            "top_dominant_frames": [{"name": "Rain", "pct": None}],
                                            "timeline": [{"t_start_s": None, "t_end_s": None,
                                                          "top": []}]}},
-               "clap": {"enabled": False}}
+               "clap": {"enabled": True, "segment_seconds": None, "top_global": [],
+                        "timeline": [{"t_start_s": 0.0, "t_end_s": 10.0,
+                                      "top": [{"prompt": "pioggia", "score": None}]}]}}
     riletto = json.loads(serialization.dumps(summary))
     out = tmp_path / "null.pdf"
     report_pdf.build_report(summary=riletto, output_path=out, rank_grm=[], agent_text="",

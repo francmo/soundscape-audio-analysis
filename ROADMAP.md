@@ -4,7 +4,7 @@ Documento unico per orientarsi: cosa fa la skill oggi, cosa e' pianificato,
 chi fa cosa. Aggiornato a ogni release.
 
 **Versione corrente**: 0.22.0 (16 dicembre 2026), revisione del calcolo 0.22.0
-**Test suite**: suite leggera 514 passed + 1 skipped (34 deselezionati, i test con modelli PANNs/CLAP reali), suite intera 547 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
+**Test suite**: suite leggera 578 passed + 1 skipped (34 deselezionati, i test con modelli PANNs/CLAP reali), suite intera 611 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
 **Branch**: `main`
 **Aggiornamento ROADMAP**: 16 dicembre 2026 (v0.22.0, punti rimandati della
 v0.21.x, addendum del 16/12; per commit e release fa fede CHANGELOG.md, qui
@@ -131,6 +131,41 @@ e profili derivati dall'audio distinguono ciò che non si calcola; NDSI e BI
 del legacy restano uguali a ogni guadagno. Valori prima e dopo, Spearman fra
 i due motori e prove nel CHANGELOG.
 
+La revisione di Astra sul diff della prima stesura (16/12/2026, lotto X0220,
+43 rilievi, 5 alti) ha portato, prima del tag, i controlli dell'annotazione
+arricchita, un controllo solo per la cache del report di corpus, lo stop sui
+nomi di uscita uguali, le statistiche native robuste ai campioni non finiti e
+agli errori di ffmpeg, il radar di corpus sui soli valori misurati, il PDF dal
+summary normalizzato, il dominio dei parametri di ADI e AEI e altre
+correzioni elencate nel CHANGELOG. La passata di Argon sullo stesso lotto si
+è fermata per quota esaurita del fornitore e va rilanciata.
+
+Restano per una v0.22.x, dai rilievi della stessa revisione, i punti
+preesistenti o fuori dal diff.
+
+- Identificatori univoci e stabili per summary, grafici e payload del report
+  di corpus, al posto dello stop su nomi di uscita uguali (Astra N12-b).
+- Prove dedicate ai blocchi annidati dell'annotazione arricchita (timeFields,
+  dynamicForm) con valori impropri, oltre allo schema del blocco analysis
+  (Astra R12-b).
+- Prova del PDF completo con radar, gate fuori dominio e caveat sull'acqua
+  (Astra N04-c).
+- Convenzione del bin di confine fra bande di ADI e AEI in una prova, oggi
+  dichiarata nei docstring (Astra R11).
+- Controllo dell'assenza di avanzamento nel flusso di ffmpeg della lettura
+  nativa, senza un limite fisso incompatibile coi file lunghi (Astra N04).
+- Memoria della pipeline intera, canali del bundle rilasciati dopo l'uso e
+  letture a blocchi anche nel ripiego multicanale (Astra N07).
+- Confronto coi profili GRM normalizzato su parametri comuni, al posto della
+  normalizzazione sulle due sole osservazioni (Astra N11, sperimentale e
+  spento di serie).
+- `tabulate` dalla lista dei summary di un report, coi file esclusi
+  dichiarati (Astra N10).
+- Selezione leggera della suite senza le prove coi modelli reali del report
+  di corpus (Astra N14).
+- CLI su file vuoti o di un campione, che si ferma negli stadi di hum e
+  spettro prima degli indici (Astra R07).
+
 Restano aperti, nell'ordine, la trascrizione su Metal (`--speech-backend`,
 addendum heritage), `listening-sheet` e il piano statistico, che slitta a
 v0.23-v0.26 (rinumerazione del 16/12/2026).
@@ -221,8 +256,8 @@ lavoro e quelli della revisione di Astra su codice preesistente.
   e ACI, H e ADI del legacy restano uguali a ogni guadagno (misura
   dell'08/12/2026).
 
-Tutti i punti di questo elenco sono chiusi nella v0.22.0 (addendum del
-16/12/2026, sopra).
+I punti di questo elenco sono corretti nella v0.22.0; la revisione del
+16/12/2026 ne ha lasciati alcuni seguiti, elencati nell'addendum sopra.
 
 ### Addendum 14/08/2026 - caso heritage, radio religiose (v0.20.0 SHIPPATA il 25/08)
 

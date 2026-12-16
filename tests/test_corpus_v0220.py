@@ -27,8 +27,20 @@ def _fixtures():
 
 
 def _summary_completo(**extra) -> dict:
-    from tests.test_report_cmd import summary_completo
-    return summary_completo(skill_version(), config.REVISIONE_CALCOLO, **extra)
+    """Summary valido per il report di corpus, un campo solo cambiato per
+    prova (revisione di Astra sulla 0.22.0, rilievi N12-a e N12-d). Scritto
+    qui per intero, così la prova gira anche sulla copia della 0.21.1."""
+    s = {"version": skill_version(), "calc_revision": config.REVISIONE_CALCOLO,
+         "metadata": {"filename": "file.wav", "duration_s": 3.0},
+         "technical": {"levels": {"dynamic_range_db": 20.0},
+                       "lufs": {"integrated_lufs": -23.0}},
+         "spectral": {"bands_schafer": {"Mid": {"energy_pct": 50.0}},
+                      "timbre": {"spectral_centroid_hz": 1000.0}},
+         "ecoacoustic": {"backend_used": config.ECO_BACKEND},
+         "semantic": {"enabled": True, "backend": config.SEMANTIC_BACKEND},
+         "clap": {"enabled": True}}
+    s.update(extra)
+    return s
 
 
 def _summary_recente(tmp_path, contenuto: dict):

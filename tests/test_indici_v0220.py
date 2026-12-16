@@ -201,9 +201,12 @@ def test_adi_senza_bande_intere_indisponibile(backend):
     assert res["bands_count"] == 0
 
 
-def test_maad_riceve_le_sole_bande_intere(monkeypatch):
-    """Il wrapper passava a maad fmax 2500 e dichiarava due bande; ora maad
-    riceve 2000, le stesse bande di `bands_count`."""
+def test_guardia_maad_conta_le_sole_bande_intere(monkeypatch):
+    """Prova di guardia (Astra R09 sulla 0.21.0, V021-R09-a sulla 0.22.0).
+    Con max_freq 2500 maad conta floor(fmax / passo) = 2 bande, le stesse di
+    `bands_count`; la 0.21.1 passava 2500 e la libreria troncava da sé, la
+    0.22.0 passa le bande intere più mezzo passo. Lo scarto vero, coi passi
+    frazionari, sta nella prova sul passo di 625,2 Hz."""
     import maad.features as mf
     visti = []
     orig_adi, orig_aei = mf.acoustic_diversity_index, mf.acoustic_eveness_index

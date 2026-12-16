@@ -719,8 +719,18 @@ REVISIONE_CALCOLO = "0.21.1"
 # si moltiplicano per la larghezza del bin in kHz; per i summary precedenti e
 # per il motore maad restano quelle di prima.
 BI_UNITA_KHZ = "dB·kHz"
-# Scala del BI del motore maad (modo soundecology di scikit-maad).
-BI_UNITA_MAAD = "scikit-maad, soundecology"
+# Scala del BI del motore maad (modo soundecology di scikit-maad). v0.22.0
+# (revisione di Astra sulla 0.21.0, rilievo R11, e sulla 0.21.1, rilievo
+# R04-b). Dalla 0.22.0 maad riceve lo spettrogramma in ampiezza, come
+# vogliono le sue funzioni, e il BI è la somma dei dB sopra il minimo della
+# banda divisa per la larghezza del bin in Hz; per le soglie del radar e del
+# commento quelle storiche sulla somma dei bin (50000 e 20000) si dividono per
+# la larghezza del bin, 4644,0 e 1857,6 a 22050 Hz con finestra 2048. La
+# scala della 0.21.x, con la PSD letta come ampiezza (dB raddoppiati), resta
+# senza soglie.
+BI_UNITA_MAAD = "scikit-maad, soundecology, ampiezza"
+BI_UNITA_MAAD_PSD = "scikit-maad, soundecology"
+BI_LARGHEZZA_BIN_HZ = 22050 / 2048
 BI_FATTORE_BIN_KHZ = (22050 / 2048) / 1000.0
 BI_RADAR_SCALA_SOMMA = 50000.0
 BI_ELEVATO_SOMMA = 20000.0

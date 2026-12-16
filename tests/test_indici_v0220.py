@@ -314,3 +314,82 @@ def test_guardia_ndsi_e_bi_del_legacy_sul_silenzio():
     zeri = np.zeros(2 * SR, dtype=np.float32)
     assert compute_ndsi(zeri, SR)["ndsi"] == 0.0
     assert compute_bioacoustic_index(zeri, SR) == 0.0
+
+
+# ===========================================================================
+# Motore maad sull'ampiezza (revisione di Astra sulla 0.21.0, rilievo R11, e
+# sulla 0.21.1, rilievo R04-b)
+# ===========================================================================
+
+UNITA_MAAD_AMPIEZZA = "scikit-maad, soundecology, ampiezza"
+
+
+@pytest.mark.parametrize("fixture", ["pink_noise.wav", "transient_dense.wav", "sine_50hz.wav"])
+def test_maad_aci_e_adi_vicini_al_legacy_su_un_blocco(fixture):
+    """Con la PSD al posto dell'ampiezza il motore maad dava sul rumore rosa
+    ACI 539,74 contro 319,27 e ADI 0,77 contro 2,30 del legacy. Sui file di
+    un blocco solo i due motori coincidono a meno delle differenze dello
+    spettrogramma (centratura e finestra)."""
+    from scripts.io_loader import load_audio_mono
+    from tests.conftest import FIXTURES_DIR, ensure_fixtures
+    ensure_fixtures()
+    y, sr = load_audio_mono(FIXTURES_DIR / fixture)
+    leg = ecoacoustic_summary(y, sr, extended=True, backend="legacy")
+    mad = ecoacoustic_summary(y, sr, extended=True, backend="maad")
+    assert mad["aci"] == pytest.approx(leg["aci"], rel=0.02)
+    assert mad["adi_aei"]["adi"] == pytest.approx(leg["adi_aei"]["adi"], abs=0.01)
+
+
+def test_maad_bi_sull_ampiezza_e_unita_dichiarata():
+    """Il BI di maad sulla PSD aveva i dB raddoppiati. Sull'ampiezza, su un
+    rumore stazionario, vale il BI del legacy in dB·kHz diviso il prodotto
+    delle due larghezze del bin, in kHz e in Hz (circa 8,63 volte)."""
+    from scripts.io_loader import load_audio_mono
+    from tests.conftest import FIXTURES_DIR, ensure_fixtures
+    ensure_fixtures()
+    y, sr = load_audio_mono(FIXTURES_DIR / "pink_noise.wav")
+    leg = ecoacoustic_summary(y, sr, backend="legacy")
+    mad = ecoacoustic_summary(y, sr, backend="maad")
+    larghezza_hz = 22050 / 2048
+    atteso = leg["bi"] / (larghezza_hz / 1000.0 * larghezza_hz)
+    assert mad["bi"] == pytest.approx(atteso, rel=0.03)
+    assert mad["bi_unit"] == UNITA_MAAD_AMPIEZZA
+
+
+def test_soglie_del_bi_di_maad_sull_ampiezza():
+    """Radar e commento applicavano al BI di maad le soglie della somma dei
+    bin (50000 e 20000); sull'ampiezza valgono divise per la larghezza del
+    bin in Hz, 4644,0 e 1857,6."""
+    from scripts.plotting import _bi_radar
+    from scripts.report_pdf import _eco_radar_commentary
+    base = {"aci": 300.0, "ndsi": {"ndsi": 0.1}, "h_entropy": {"h_total": 0.6},
+            "bi_unit": UNITA_MAAD_AMPIEZZA}
+    assert _bi_radar(dict(base, bi=2322.0)) == pytest.approx(2322.0 / 4643.99, rel=1e-4)
+    assert "BI elevato (1900)" in _eco_radar_commentary(dict(base, bi=1900.0))
+    assert "BI elevato" not in _eco_radar_commentary(dict(base, bi=1800.0))
+
+
+def test_bi_di_maad_della_0211_senza_soglie():
+    """Il BI di maad della 0.21.x ha una scala senza soglie tarate: a metà
+    raggio, e il commento lo dice al posto della lettura."""
+    from scripts.plotting import _bi_radar
+    from scripts.report_pdf import _eco_radar_commentary
+    eco = {"aci": 300.0, "ndsi": {"ndsi": 0.1}, "h_entropy": {"h_total": 0.6},
+           "bi": 25000.0, "bi_unit": "scikit-maad, soundecology"}
+    assert _bi_radar(eco) == 0.5
+    testo = _eco_radar_commentary(eco)
+    assert "senza soglie" in testo and "BI elevato" not in testo
+
+
+def test_guardia_maad_ndsi_ed_entropia_sulla_psd():
+    """Prova di guardia. NDSI ed entropia di maad restano sulla PSD, come
+    vogliono `soundscape_index` e `spectral_entropy`, quindi hanno i valori
+    della 0.21.1 (misura dell'08/12/2026 sul rumore rosa della fixture)."""
+    from scripts.io_loader import load_audio_mono
+    from tests.conftest import FIXTURES_DIR, ensure_fixtures
+    ensure_fixtures()
+    y, sr = load_audio_mono(FIXTURES_DIR / "pink_noise.wav")
+    mad = ecoacoustic_summary(y, sr, backend="maad")
+    assert mad["ndsi"]["ndsi"] == 0.161
+    assert mad["h_entropy"] == {"h_total": 0.7483, "h_temporal": 0.9905,
+                                "h_spectral": 0.7555}

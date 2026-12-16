@@ -167,6 +167,19 @@ def _bi_khz(eco: dict | None) -> bool:
     return bi_in_db_khz(eco)
 
 
+def _scala_bi_tabella(eco: dict | None) -> str:
+    """Scala del BI nella colonna di interpretazione della tabella (v0.21.0
+    per il dB·kHz, v0.22.0 per le due scale di scikit-maad)."""
+    unita = (eco or {}).get("bi_unit")
+    if _bi_khz(eco):
+        return ", dB·kHz"
+    if unita == config.BI_UNITA_MAAD:
+        return ", scala di scikit-maad sull'ampiezza"
+    if unita == config.BI_UNITA_MAAD_PSD:
+        return ", scala di scikit-maad della 0.21.x"
+    return ""
+
+
 def _testo_caveat_acqua(eco: dict | None) -> str:
     """Frase del caveat NDSI sull'acqua (v0.14), già passata da `_esc`,
     oppure stringa vuota se il summary non lo porta. v0.22.0, letta da
@@ -197,7 +210,7 @@ def _build_eco_table(eco: dict, styles) -> Table:
         [PARAMETRI["h_entropy"] + " spettrale", _fmt(h.get("h_spectral"), "{:.4f}"), ""],
         [PARAMETRI["h_entropy"] + " temporale", _fmt(h.get("h_temporal"), "{:.4f}"), ""],
         [PARAMETRI["bi"], _fmt(eco.get("bi"), "{:.2f}"),
-         "area banda biofonica (2-8 kHz)" + (", dB·kHz" if _bi_khz(eco) else "")],
+         "area banda biofonica (2-8 kHz)" + _scala_bi_tabella(eco)],
     ]
     # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R09). Indici
     # indisponibili, n.d. nelle righe e il motivo in una riga sua.
@@ -1035,11 +1048,18 @@ def _eco_radar_commentary(eco: dict) -> str:
     else:
         parts.append(f"entropia media ({h_total:.2f})")
     # v0.21.0, per il BI in dB·kHz la soglia di prima (20000 sulla somma dei
-    # bin) si moltiplica per la larghezza del bin in kHz (circa 215,3); i
-    # summary precedenti e il motore maad tengono la soglia di prima.
-    soglia_bi = config.BI_ELEVATO_SOMMA * (
-        config.BI_FATTORE_BIN_KHZ if _bi_khz(eco) else 1.0)
-    if bi_v is not None and bi_v > soglia_bi:
+    # bin) si moltiplica per la larghezza del bin in kHz (circa 215,3).
+    # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R04-b), per il BI di
+    # maad sull'ampiezza si divide per la larghezza del bin in Hz (1857,6);
+    # il BI di maad della 0.21.x ha una scala senza soglie, e il commento lo
+    # dice al posto della lettura.
+    from .ecoacoustic import fattore_soglie_bi
+    fattore = fattore_soglie_bi(eco)
+    soglia_bi = config.BI_ELEVATO_SOMMA * fattore if fattore is not None else None
+    if bi_v is not None and soglia_bi is None:
+        parts.append(f"BI {bi_v:.1f} sulla scala di scikit-maad della 0.21.x, "
+                     f"senza soglie, a metà raggio sul radar")
+    elif bi_v is not None and bi_v > soglia_bi:
         # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R04). Col radar il
         # PDF toglie la tabella degli indici, quindi la scala del BI si
         # dichiara qui, con la cifra decimale del radar.

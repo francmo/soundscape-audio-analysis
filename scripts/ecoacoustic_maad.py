@@ -7,7 +7,9 @@ funzioni peer-reviewed di scikit-maad (Ulloa et al. 2021, SoftwareX, DOI
 differisce solo l'engine numerico.
 
 API v1.4.3 usata (ispezionata e verificata, NON assumere nomi):
-- `maad.sound.spectrogram(x, fs, nperseg, noverlap, mode='psd')` → (Sxx, tn, fn, ext)
+- `maad.sound.spectrogram(x, fs, nperseg, noverlap, mode='psd')` → (Sxx, tn, fn, ext);
+  dalla v0.22.0 ACI, BI, ADI e AEI ricevono la radice della PSD, cioè
+  l'ampiezza che le funzioni vogliono, NDSI ed entropia spettrale la PSD
 - `maad.features.acoustic_complexity_index(Sxx)` → (ACI_xx, ACI_per_bin, ACI_total)
 - `maad.features.soundscape_index(Sxx_power, fn, flim_bioPh, flim_antroPh)` → (NDSI, rBA, AnthroPh, BioPh)
 - `maad.features.temporal_entropy(s, compatibility='QUT')` → float
@@ -42,6 +44,24 @@ def _compute_spectrogram(y: np.ndarray, sr: int, n_fft: int = 2048):
     from maad.sound import spectrogram
     hop = n_fft // 2
     Sxx, tn, fn, _ = spectrogram(y, fs=sr, nperseg=n_fft, noverlap=hop, mode="psd")
+    return Sxx, fn
+
+
+def _spettrogramma_ampiezza(y: np.ndarray, sr: int, n_fft: int = 2048):
+    """Spettrogramma in ampiezza, la radice della PSD, per ACI, BI, ADI e AEI.
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievo R11). Le quattro
+    funzioni di scikit-maad 1.4.3 vogliono l'ampiezza: BI, ADI e AEI la
+    convertono in dB con `amplitude2dB` (20 log10), e gli esempi della
+    libreria passano `mode='amplitude'`. Fino alla 0.21.1 il wrapper passava
+    la PSD, quindi dB raddoppiati nel BI (rapporto 5,38 col legacy nella
+    parità di aprile), soglia di -50 dB letta come -25 in ampiezza in ADI e
+    AEI, e ACI su un'altra grandezza. I quattro indici sono invarianti per
+    un fattore di scala, quindi la radice della PSD basta; la radice si fa
+    in place, perché ogni funzione calcola il proprio spettrogramma.
+    """
+    Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    np.sqrt(Sxx, out=Sxx)
     return Sxx, fn
 
 
@@ -101,7 +121,7 @@ def compute_aci(y: np.ndarray, sr: int,
     firma ma ignorato.
     """
     from maad.features import acoustic_complexity_index
-    Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    Sxx, fn = _spettrogramma_ampiezza(y, sr, n_fft=n_fft)
     # v0.22.0, uno spettro con valori non finiti è indisponibile per intero,
     # anche quando il guasto sta fuori dalla banda.
     if not _spettro_finito(Sxx):
@@ -213,9 +233,12 @@ def compute_entropy_h(y: np.ndarray, sr: int, n_fft: int = 2048) -> dict:
 def compute_bioacoustic_index(y: np.ndarray, sr: int,
                               lo: float = 2000, hi: float = 8000,
                               n_fft: int = 2048) -> float:
-    """BI (Boelman et al. 2007) via scikit-maad, compatibilita' soundecology R."""
+    """BI (Boelman et al. 2007) via scikit-maad, compatibilita' soundecology R.
+
+    v0.22.0, sullo spettrogramma in ampiezza (`_spettrogramma_ampiezza`); la
+    scala è `config.BI_UNITA_MAAD`."""
     from maad.features import bioacoustics_index
-    Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    Sxx, fn = _spettrogramma_ampiezza(y, sr, n_fft=n_fft)
     if not _spettro_finito(Sxx):
         return None
     if _is_silent(Sxx):
@@ -247,7 +270,8 @@ def compute_adi_aei(y: np.ndarray, sr: int,
     if n_bands == 0:
         return adi_aei_senza_bande(db_threshold, freq_step)
     fmax_intere = n_bands * float(freq_step)
-    Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
+    # v0.22.0 (rilievo R11 di Astra sulla 0.21.0), spettrogramma in ampiezza.
+    Sxx, fn = _spettrogramma_ampiezza(y, sr, n_fft=n_fft)
     if not _spettro_finito(Sxx):
         return {
             "adi": None,
@@ -306,7 +330,8 @@ def ecoacoustic_summary_maad(y: np.ndarray, sr: int, extended: bool = False) -> 
         "h_entropy": compute_entropy_h(y, sr),
         "bi": compute_bioacoustic_index(y, sr),
         # v0.21.0, la scala del BI di maad (modo soundecology) è un'altra,
-        # dichiarata qui perché i lettori non le applichino le soglie in dB·kHz.
+        # dichiarata qui perché i lettori non le applichino le soglie in dB·kHz;
+        # dalla 0.22.0 quella sull'ampiezza, con le sue soglie.
         "bi_unit": config.BI_UNITA_MAAD,
     }
     if extended:

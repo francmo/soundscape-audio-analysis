@@ -49,7 +49,12 @@ def test_commento_bi_sulla_scala_del_summary(eco, elevato):
 @pytest.mark.parametrize("eco, atteso", [
     ({"bi": 22.98, "bi_unit": "dB·kHz"}, 22.98 / (50000 * 22050 / 2048 / 1000)),
     ({"bi": 2134.55}, 2134.55 / 50000),
-    ({"bi": 680.0, "bi_unit": "scikit-maad, soundecology"}, 680.0 / 50000),
+    # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R04-b). Il BI di maad
+    # della 0.21.x, con la PSD letta come ampiezza, non ha soglie e sta a metà
+    # raggio; fino alla 0.21.1 riceveva la scala della somma dei bin.
+    ({"bi": 680.0, "bi_unit": "scikit-maad, soundecology"}, 0.5),
+    ({"bi": 2322.0, "bi_unit": "scikit-maad, soundecology, ampiezza"},
+     2322.0 / (50000 / (22050 / 2048))),
 ])
 def test_radar_bi_sulla_scala_del_summary(eco, atteso):
     assert _bi_radar(eco) == pytest.approx(atteso, rel=1e-9)

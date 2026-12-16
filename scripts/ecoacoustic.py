@@ -94,6 +94,29 @@ def bi_in_db_khz(eco: dict | None) -> bool:
     return (eco or {}).get("bi_unit") == config.BI_UNITA_KHZ
 
 
+def fattore_soglie_bi(eco: dict | None) -> float | None:
+    """Fattore per cui si moltiplicano le soglie storiche del BI (50000 per il
+    radar e 20000 per «BI elevato», tarate sulla somma dei bin a 22050 Hz con
+    finestra 2048) secondo la scala dichiarata nel summary; None quando la
+    scala non ha soglie.
+
+    v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R04-b). Legacy in
+    dB·kHz, la larghezza del bin in kHz; maad sull'ampiezza, uno diviso la
+    larghezza del bin in Hz; summary senza unità del legacy (fino alla
+    0.20.0), uno. Il BI di maad della 0.21.x e di prima, con la PSD letta
+    come ampiezza, non ha soglie, e il radar lo mette a metà raggio.
+    """
+    eco = eco or {}
+    unita = eco.get("bi_unit")
+    if unita == config.BI_UNITA_KHZ:
+        return config.BI_FATTORE_BIN_KHZ
+    if unita == config.BI_UNITA_MAAD:
+        return 1.0 / config.BI_LARGHEZZA_BIN_HZ
+    if unita is None and eco.get("backend_used") != "maad":
+        return 1.0
+    return None
+
+
 def compute_ndsi(
     y: np.ndarray,
     sr: int,

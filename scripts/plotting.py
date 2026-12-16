@@ -289,13 +289,15 @@ def _bi_radar(eco: dict) -> float:
     """BI normalizzato 0-1 per il radar, sulla scala del summary, cioè 50000
     sulla somma dei bin e la stessa soglia per la larghezza del bin in kHz
     per i valori in dB·kHz del motore legacy dalla v0.21.0. v0.22.0, un BI
-    indisponibile sta a metà raggio, come ADI."""
-    from .ecoacoustic import bi_in_db_khz
+    indisponibile sta a metà raggio, come ADI; il BI di maad sull'ampiezza
+    ha la soglia divisa per la larghezza del bin in Hz, quello di maad della
+    0.21.x, senza soglie, sta a metà raggio (`ecoacoustic.fattore_soglie_bi`)."""
+    from .ecoacoustic import fattore_soglie_bi
     bi = _numero_finito(eco.get("bi"))
-    if bi is None:
+    fattore = fattore_soglie_bi(eco)
+    if bi is None or fattore is None:
         return 0.5
-    scala = config.BI_RADAR_SCALA_SOMMA * (
-        config.BI_FATTORE_BIN_KHZ if bi_in_db_khz(eco) else 1.0)
+    scala = config.BI_RADAR_SCALA_SOMMA * fattore
     return min(max(bi, 0.0) / scala, 1.0)
 
 
@@ -344,10 +346,14 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
         min(max(adi_val, 0) / 3.0, 1.0) if adi_val is not None else 0.5,
     ]
 
+    from .ecoacoustic import fattore_soglie_bi
     if bi_val is None:
         etichetta_bi = "n.d."
     elif bi_in_db_khz(eco):
         etichetta_bi = f"{bi_val:.1f} dB·kHz"
+    elif fattore_soglie_bi(eco) is None:
+        # v0.22.0, scala senza soglie (maad della 0.21.x), a metà raggio.
+        etichetta_bi = f"{bi_val:.1f}, metà raggio"
     else:
         etichetta_bi = f"{bi_val:.1f}"
     raw_labels = [

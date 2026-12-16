@@ -88,9 +88,9 @@ def compute_aci(
 
 def bi_in_db_khz(eco: dict | None) -> bool:
     """Vero se il BI del blocco ecoacustico è un'area in dB·kHz, cioè del
-    motore legacy dalla v0.21.0. I summary precedenti e il motore maad
-    portano un'altra scala, e i lettori (radar, commento e tabella del PDF)
-    usano le soglie di prima."""
+    motore legacy dalla v0.21.0. Le altre scale (somma sui bin dei summary
+    fino alla 0.20.0, scikit-maad sull'ampiezza dalla 0.22.0, scikit-maad
+    della 0.21.x) hanno le loro soglie o nessuna, in `fattore_soglie_bi`."""
     return (eco or {}).get("bi_unit") == config.BI_UNITA_KHZ
 
 
@@ -225,18 +225,30 @@ def ndsi_water_caveat(ndsi_result: dict, classifier: dict | None) -> dict:
         name = t.get("name")
         if isinstance(name, str):
             by_label[name] = float(t.get("score", 0) or 0)
-    water = max((by_label.get(l, 0.0) for l in config.NDSI_WATER_LABELS), default=0.0)
-    bio = max((by_label.get(l, 0.0) for l in config.NDSI_BIOPHONY_LABELS), default=0.0)
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N04-a). Il
+    # punteggio è il massimo fra le classi idriche, e il caveat porta la
+    # classe vincente e il classificatore; il messaggio attribuiva sempre il
+    # valore a Water, anche quando vinceva Stream e Water mancava.
+    def _vincente(etichette):
+        presenti = [(by_label.get(l, 0.0), l) for l in etichette if l in by_label]
+        return max(presenti) if presenti else (0.0, None)
+
+    water, water_label = _vincente(config.NDSI_WATER_LABELS)
+    bio, bio_label = _vincente(config.NDSI_BIOPHONY_LABELS)
     if water >= config.NDSI_WATER_MIN and water > bio:
+        modello = classifier.get("model_name") or classifier.get("backend") or "classificatore"
         out["caveat"] = {
             "type": "water_dominant_biophony_band",
             "water_score": round(water, 4),
+            "water_label": water_label,
             "biophony_animal_score": round(bio, 4),
+            "biophony_animal_label": bio_label,
+            "classifier": modello,
             "message": (
-                f"NDSI {ndsi:.3f} suggerisce biofonia, ma la banda 2-8 kHz e' "
-                f"dominata dall'acqua (PANNs Water {water:.3f} > biofonia animale "
-                f"{bio:.3f}): il valore riflette energia idrica, non biofonia. "
-                f"Interpretare con cautela."
+                f"NDSI {ndsi:.3f} suggerisce biofonia, ma la banda 2-8 kHz è "
+                f"dominata dall'acqua ({modello}, {water_label} {water:.3f} contro "
+                f"biofonia animale {bio:.3f}), quindi il valore riflette energia "
+                f"idrica. Interpretare con cautela."
             ),
         }
     return out

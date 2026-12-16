@@ -354,6 +354,10 @@ def plot_ecoacoustic_radar(eco: dict, out_path: Path,
     elif fattore_soglie_bi(eco) is None:
         # v0.22.0, scala senza soglie (maad della 0.21.x), a metà raggio.
         etichetta_bi = f"{bi_val:.1f}, metà raggio"
+    elif eco.get("bi_unit") == config.BI_UNITA_MAAD:
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo W0211-R04-b), la
+        # scala di scikit-maad si dichiara anche sul radar.
+        etichetta_bi = f"{bi_val:.1f} scikit-maad"
     else:
         etichetta_bi = f"{bi_val:.1f}"
     raw_labels = [

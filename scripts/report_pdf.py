@@ -225,8 +225,12 @@ def _testo_caveat_acqua(eco: dict | None) -> str:
         bio = float(caveat.get("biophony_animal_score"))
     except (TypeError, ValueError):
         return _esc("banda 2-8 kHz dominata dall'acqua, il valore riflette energia idrica")
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N04-a). La classe
+    # vincente dal caveat; i summary precedenti, senza classe, dicono «classi
+    # idriche», perché il punteggio è il massimo fra quelle classi.
+    classe = caveat.get("water_label") or "classi idriche"
     return _esc(
-        f"banda 2-8 kHz dominata dall'acqua (PANNs Water {acqua:.2f} contro "
+        f"banda 2-8 kHz dominata dall'acqua ({classe} {acqua:.2f} contro "
         f"biofonia animale {bio:.2f}), il valore riflette energia idrica"
     )
 
@@ -1106,7 +1110,14 @@ def _eco_radar_commentary(eco: dict) -> str:
         # v0.21.1 (passata di Argon sulla 0.21.0, rilievo R04). Col radar il
         # PDF toglie la tabella degli indici, quindi la scala del BI si
         # dichiara qui, con la cifra decimale del radar.
-        valore_bi = f"{bi_v:.1f} dB·kHz" if _bi_khz(eco) else f"{bi_v:.0f}"
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo W0211-R04-b), una
+        # cifra decimale per ogni scala, e la scala di scikit-maad dichiarata.
+        if _bi_khz(eco):
+            valore_bi = f"{bi_v:.1f} dB·kHz"
+        elif (eco or {}).get("bi_unit") == config.BI_UNITA_MAAD:
+            valore_bi = f"{bi_v:.1f} sulla scala di scikit-maad"
+        else:
+            valore_bi = f"{bi_v:.1f}"
         if testo_acqua:
             parts.append(f"BI elevato ({valore_bi}) sulla stessa banda, "
                          f"anch'esso energia idrica")

@@ -717,8 +717,9 @@ REVISIONE_CALCOLO = "0.22.0"
 # di Astra). Il BI del motore legacy è un'area in dB·kHz e il summary lo
 # dichiara in ecoacoustic.bi_unit. Radar e commento del PDF erano tarati sulla
 # somma sui bin a 22050 Hz con finestra 2048, e per i valori in dB·kHz le soglie
-# si moltiplicano per la larghezza del bin in kHz; per i summary precedenti e
-# per il motore maad restano quelle di prima.
+# si moltiplicano per la larghezza del bin in kHz; per i summary fino alla
+# 0.20.0, senza unità, restano quelle di prima, e per il motore maad valgono
+# le regole qui sotto (`ecoacoustic.fattore_soglie_bi`).
 BI_UNITA_KHZ = "dB·kHz"
 # Scala del BI del motore maad (modo soundecology di scikit-maad). v0.22.0
 # (revisione di Astra sulla 0.21.0, rilievo R11, e sulla 0.21.1, rilievo

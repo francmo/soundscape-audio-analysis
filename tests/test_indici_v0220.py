@@ -277,10 +277,17 @@ def test_tabella_col_caveat_sull_acqua():
     """La tabella riportava il gate e l'NDSI, il caveat sull'acqua no."""
     from scripts.report_pdf import _build_eco_table
     ndsi = {"ndsi": 0.71, "caveat": {"type": "water_dominant_biophony_band",
-                                     "water_score": 0.4, "biophony_animal_score": 0.02}}
+                                     "water_score": 0.4, "water_label": "Stream",
+                                     "biophony_animal_score": 0.02}}
     styles = report_styles.build_styles(report_styles.register_fonts())
     celle = str(_build_eco_table(_eco_letto(ndsi=ndsi), styles)._cellvalues)
-    assert "Caveat NDSI" in celle and "Water 0.40" in celle
+    assert "Caveat NDSI" in celle and "Stream 0.40" in celle
+    # Revisione di Astra sulla 0.22.0, rilievo V021-N04-a. Senza classe
+    # vincente (summary precedenti) il testo dice «classi idriche», perché il
+    # punteggio è il massimo fra quelle classi.
+    del ndsi["caveat"]["water_label"]
+    celle = str(_build_eco_table(_eco_letto(ndsi=ndsi), styles)._cellvalues)
+    assert "classi idriche 0.40" in celle and "Water 0.40" not in celle
 
 
 def test_guardia_commento_del_radar_nel_dominio():
@@ -370,8 +377,13 @@ def test_soglie_del_bi_di_maad_sull_ampiezza():
     from scripts.report_pdf import _eco_radar_commentary
     base = {"aci": 300.0, "ndsi": {"ndsi": 0.1}, "h_entropy": {"h_total": 0.6},
             "bi_unit": UNITA_MAAD_AMPIEZZA}
-    assert _bi_radar(dict(base, bi=2322.0)) == pytest.approx(2322.0 / 4643.99, rel=1e-4)
-    assert "BI elevato (1900)" in _eco_radar_commentary(dict(base, bi=1900.0))
+    # Revisione di Astra sulla 0.22.0, rilievo N13, un valore lontano dal
+    # mezzo raggio, che le due scale mettono in punti diversi (0,215 contro
+    # 0,02 della somma dei bin).
+    assert _bi_radar(dict(base, bi=1000.0)) == pytest.approx(1000.0 / 4643.99, rel=1e-4)
+    # Rilievo W0211-R04-b, una cifra decimale e la scala dichiarata.
+    assert "BI elevato (1900.0 sulla scala di scikit-maad)" in _eco_radar_commentary(
+        dict(base, bi=1900.0))
     assert "BI elevato" not in _eco_radar_commentary(dict(base, bi=1800.0))
 
 
@@ -383,6 +395,9 @@ def test_bi_di_maad_della_0211_senza_soglie():
     eco = {"aci": 300.0, "ndsi": {"ndsi": 0.1}, "h_entropy": {"h_total": 0.6},
            "bi": 25000.0, "bi_unit": "scikit-maad, soundecology"}
     assert _bi_radar(eco) == 0.5
+    # Revisione di Astra sulla 0.22.0, rilievo N13, anche un valore che la
+    # somma dei bin metteva lontano dal mezzo raggio.
+    assert _bi_radar(dict(eco, bi=5000.0)) == 0.5
     testo = _eco_radar_commentary(eco)
     assert "senza soglie" in testo and "BI elevato" not in testo
 
@@ -577,3 +592,62 @@ def test_soglia_di_adi_ai_due_lati_nei_due_motori():
     sopra_leg = _adi_del_motore("legacy")(due_toni(-46.0), SR, max_freq=2000.0)
     assert sopra_mad["adi"] == pytest.approx(sopra_leg["adi"], abs=0.03)
     assert sopra_mad["aei"] == pytest.approx(sopra_leg["aei"], abs=0.02)
+
+
+
+# ===========================================================================
+# Revisione di Astra sulla 0.22.0 (lotto X0220): caveat sull'acqua, confronto
+# coi profili, payload e scala del BI di maad (rilievi V021-N04-a,
+# V021-N04-b e W0211-R04-b)
+# ===========================================================================
+
+def test_caveat_sull_acqua_con_la_classe_vincente():
+    """Rilievo V021-N04-a. Con Stream a 0,40 e Water assente il caveat
+    attribuiva 0,40 a Water."""
+    from scripts.ecoacoustic import ndsi_water_caveat
+    classificatore = {"model_name": "PANNs CNN14",
+                      "top_global": [{"name": "Stream", "score": 0.40},
+                                     {"name": "Bird", "score": 0.02}]}
+    caveat = ndsi_water_caveat({"ndsi": 0.71}, classificatore)["caveat"]
+    assert caveat["water_label"] == "Stream" and caveat["classifier"] == "PANNs CNN14"
+    assert "Stream 0.400" in caveat["message"] and "Water 0" not in caveat["message"]
+
+
+@pytest.mark.parametrize("eco", [
+    {"domain_gate": {"out_of_domain": True}, "ndsi": {"ndsi": 0.71}},
+    {"ndsi": {"ndsi": 0.71, "caveat": {"type": "water_dominant_biophony_band"}}},
+])
+def test_confronto_grm_senza_lettura_ambientale(eco):
+    """Rilievo V021-N04-b. Il confronto coi profili leggeva un delta di NDSI
+    positivo come «maggiore presenza biofonica» anche fuori dominio o con il
+    caveat sull'acqua."""
+    from scripts.comparison import compare_to_profile
+    profilo = {"id": "x", "title": "X", "author": "A", "year": 2000,
+               "source_type": "literature_based",
+               "spectral": {"centroid_hz_mean": 1000.0, "flatness_mean": 0.1, "bands_pct": {}},
+               "dynamic": {}, "ecoacoustic": {"ndsi": 0.10}}
+    out = compare_to_profile({"spectral": {}, "technical": {}, "ecoacoustic": eco}, profilo)
+    assert "presenza biofonica" not in out["narrative_it"]
+    assert "senza lettura ambientale" in out["narrative_it"]
+
+
+def test_payload_con_caveat_e_motivo():
+    """Rilievo V021-N04-b. Il payload dell'agente portava il gate e perdeva
+    caveat sull'acqua e motivo degli indici indisponibili."""
+    from scripts.agent_payload import build_agent_payload
+    caveat = {"type": "water_dominant_biophony_band", "water_label": "Stream"}
+    payload = build_agent_payload({"metadata": {"filename": "x.wav"}, "ecoacoustic": {
+        "ndsi": {"ndsi": 0.71, "caveat": caveat}, "unavailable_reason": "motivo"}}, "")
+    assert payload["ecoacoustic"]["ndsi_caveat"] == caveat
+    assert payload["ecoacoustic"]["unavailable_reason"] == "motivo"
+
+
+def test_radar_dichiara_la_scala_di_maad(tmp_path, monkeypatch):
+    """Rilievo W0211-R04-b. Il radar mostrava il BI di maad sull'ampiezza
+    col solo numero."""
+    from scripts.plotting import plot_ecoacoustic_radar
+    etichette, _ = _cattura_radar(monkeypatch)
+    eco = {"aci": 300.0, "ndsi": {"ndsi": 0.1}, "h_entropy": {"h_total": 0.6},
+           "bi": 1000.0, "bi_unit": "scikit-maad, soundecology, ampiezza"}
+    plot_ecoacoustic_radar(eco, tmp_path / "radar.png")
+    assert dict(e.split("\n", 1) for e in etichette)["BI"] == "1000.0 scikit-maad"

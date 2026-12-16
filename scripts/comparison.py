@@ -96,7 +96,15 @@ def compare_to_profile(summary: dict, profile: dict) -> dict:
             continue
         deltas[key] = round(float(vf) - float(vp), 3)
 
-    narrative = _narrative(profile, v_file, v_prof, deltas)
+    eco = summary.get("ecoacoustic") or {}
+    if (eco.get("domain_gate") or {}).get("out_of_domain"):
+        lettura, motivo = False, "materiale fuori dominio"
+    elif ((eco.get("ndsi") or {}).get("caveat") or {}).get("type") == "water_dominant_biophony_band":
+        lettura, motivo = False, "banda 2-8 kHz dominata dall'acqua"
+    else:
+        lettura, motivo = True, ""
+    narrative = _narrative(profile, v_file, v_prof, deltas,
+                           lettura_ambientale=lettura, motivo_lettura=motivo)
     # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N11). Un profilo
     # derivato dall'audio con un'altra revisione del calcolo esce segnato,
     # nel campo additivo `profile_stale` e in coda alla narrativa.
@@ -119,7 +127,8 @@ def compare_to_profile(summary: dict, profile: dict) -> dict:
     return out
 
 
-def _narrative(profile: dict, v_file: dict, v_prof: dict, deltas: dict) -> str:
+def _narrative(profile: dict, v_file: dict, v_prof: dict, deltas: dict,
+               lettura_ambientale: bool = True, motivo_lettura: str = "") -> str:
     """Genera un paragrafo italiano che interpreta il confronto."""
     pieces: list[str] = []
     author = profile.get("author", "riferimento")
@@ -143,7 +152,13 @@ def _narrative(profile: dict, v_file: dict, v_prof: dict, deltas: dict) -> str:
 
     ndsi_d = deltas.get("ndsi")
     if ndsi_d is not None and abs(ndsi_d) > 0.15:
-        if ndsi_d > 0:
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N04-b). Fuori
+        # dominio, o col caveat sull'acqua, il delta di NDSI resta un numero,
+        # senza origine ambientale.
+        if lettura_ambientale is False:
+            pieces.append(f"NDSI {'più alto' if ndsi_d > 0 else 'più basso'} di "
+                          f"{abs(ndsi_d):.2f}, senza lettura ambientale ({motivo_lettura})")
+        elif ndsi_d > 0:
             pieces.append("maggiore presenza biofonica")
         else:
             pieces.append("maggiore presenza antropofonica")

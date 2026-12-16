@@ -284,6 +284,10 @@ def build_agent_payload(summary: dict, narrative_md: str) -> dict:
             # sapere quando gli indici sono fuori dominio interpretativo,
             # per non costruirci letture ecologiche sopra.
             "domain_gate": eco.get("domain_gate"),
+            # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N04-b),
+            # anche il caveat sull'acqua e il motivo degli indici indisponibili.
+            "ndsi_caveat": (eco.get("ndsi") or {}).get("caveat"),
+            "unavailable_reason": eco.get("unavailable_reason"),
         },
         "classifier": {
             "model_name": classifier.get("model_name"),

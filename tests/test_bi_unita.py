@@ -40,8 +40,9 @@ def test_bi_unita_dichiarata_nei_due_motori():
 def test_commento_bi_sulla_scala_del_summary(eco, elevato):
     """La soglia di BI elevato in dB·kHz (20000 sulla somma dei bin per la
     larghezza del bin in kHz, circa 215,3) vale solo per il motore legacy
-    dalla v0.21.0; summary precedenti e motore maad tengono 20000. La prima
-    stesura della 0.21.0 applicava 215 a ogni valore."""
+    dalla v0.21.0; i summary fino alla 0.20.0 tengono 20000, il BI di maad
+    della 0.21.x non ha soglie e quello di maad sull'ampiezza ha le sue
+    (v0.22.0). La prima stesura della 0.21.0 applicava 215 a ogni valore."""
     eco = dict(eco, ndsi={"ndsi": 0.5}, h_entropy={"h_total": 0.6}, aci=100.0)
     assert ("BI elevato" in _eco_radar_commentary(eco)) is elevato
 
@@ -53,8 +54,8 @@ def test_commento_bi_sulla_scala_del_summary(eco, elevato):
     # della 0.21.x, con la PSD letta come ampiezza, non ha soglie e sta a metà
     # raggio; fino alla 0.21.1 riceveva la scala della somma dei bin.
     ({"bi": 680.0, "bi_unit": "scikit-maad, soundecology"}, 0.5),
-    ({"bi": 2322.0, "bi_unit": "scikit-maad, soundecology, ampiezza"},
-     2322.0 / (50000 / (22050 / 2048))),
+    ({"bi": 1000.0, "bi_unit": "scikit-maad, soundecology, ampiezza"},
+     1000.0 / (50000 / (22050 / 2048))),
 ])
 def test_radar_bi_sulla_scala_del_summary(eco, atteso):
     assert _bi_radar(eco) == pytest.approx(atteso, rel=1e-9)

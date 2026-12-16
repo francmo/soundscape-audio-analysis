@@ -174,7 +174,8 @@ def _build_bande_table(bands: dict, styles) -> Table:
     rows = [["Banda", "Intervallo (Hz)", "Energia %", "dB rel."]]
     for name, info in bands.items():
         lo, hi = info["range_hz"]
-        rows.append([name, f"{lo}-{hi}", f"{info['energy_pct']:.2f}%", f"{info['energy_db']:+.1f}"])
+        rows.append([name, f"{lo}-{hi}", _fmt(info.get("energy_pct"), "{:.2f}%"),
+                     _fmt(info.get("energy_db"), "{:+.1f}")])
     return report_styles.styled_table(rows, [40 * mm, 45 * mm, 35 * mm, 40 * mm], styles)
 
 
@@ -310,7 +311,7 @@ def _build_semantic_block(semantic: dict, styles) -> list:
     if top_global:
         rows = [["Posizione", f"Categoria {_esc(model_label)}", "Punteggio medio"]]
         for i, cat in enumerate(top_global, 1):
-            rows.append([str(i), _esc(cat["name"]), f"{cat['score']:.4f}"])
+            rows.append([str(i), _esc(cat["name"]), _fmt(cat.get("score"), "{:.4f}")])
         story.append(report_styles.styled_table(rows, [15 * mm, 95 * mm, 35 * mm], styles))
     top_dom = classifier.get("top_dominant_frames", [])[:8]
     if top_dom:
@@ -403,11 +404,17 @@ def _build_confronto_grm_block(rank: list[dict], styles) -> list:
         return story
     rows = [["Profilo", "Autore", "Distanza", "Fonte"]]
     for r in rank[:6]:
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N11-b). Un
+        # profilo derivato dall'audio con un'altra revisione del calcolo è
+        # segnato nella sua riga, anche fuori dal primo posto.
+        fonte = r.get("source_type", "")
+        if r.get("profile_stale"):
+            fonte += ", revisione superata"
         rows.append([
-            r.get("profile_title") or r.get("profile_id"),
-            r.get("profile_author") or "",
-            f"{r['cosine_distance']:.3f}",
-            r.get("source_type", ""),
+            _esc(str(r.get("profile_title") or r.get("profile_id"))),
+            _esc(str(r.get("profile_author") or "")),
+            _fmt(r.get("cosine_distance"), "{:.3f}"),
+            fonte,
         ])
     story.append(report_styles.styled_table(rows, [70 * mm, 50 * mm, 25 * mm, 30 * mm], styles))
     if any(r.get("source_type") == "literature_based" for r in rank[:6]):
@@ -463,7 +470,7 @@ def _build_clap_block(clap: dict, styles) -> list:
                 prompt_text += " [plausibilità bassa]"
             elif plausibility == "medium":
                 prompt_text += " [plausibilità media]"
-            rows.append([str(i), prompt_text, _esc(t.get("category", "")), f"{t['score']:.3f}"])
+            rows.append([str(i), prompt_text, _esc(t.get("category", "")), _fmt(t.get("score"), "{:.3f}")])
         story.append(report_styles.styled_table(
             rows, [14 * mm, 90 * mm, 38 * mm, 24 * mm], styles
         ))
@@ -1186,15 +1193,15 @@ def _build_executive_summary(summary: dict, styles) -> list:
 
     top_panns = (classifier.get("top_global") or [])[:3]
     if top_panns:
-        parts = [f"{_esc(_translate_label_for_summary(c.get('name','')))} ({c.get('score',0):.2f})"
-                 for c in top_panns if c.get("score", 0) > 0.03]
+        parts = [f"{_esc(_translate_label_for_summary(c.get('name','')))} ({c.get('score') or 0:.2f})"
+                 for c in top_panns if (c.get("score") or 0) > 0.03]
         if parts:
             rows.append(["Classificatore semantico (PANNs)", ", ".join(parts)])
 
     top_clap = (clap.get("top_global") or [])[:3]
     if top_clap:
-        parts = [f"«{_esc(t.get('prompt',''))}» ({t.get('score',0):.2f})"
-                 for t in top_clap if t.get("score", 0) > 0.20]
+        parts = [f"«{_esc(t.get('prompt',''))}» ({t.get('score') or 0:.2f})"
+                 for t in top_clap if (t.get("score") or 0) > 0.20]
         if parts:
             rows.append(["Auto-tag CLAP", "; ".join(parts)])
 
@@ -1469,7 +1476,14 @@ def build_report(
     rank_grm: lista confronto con profili GRM (da comparison.rank_profiles)
     agent_text: testo markdown dell'agente compositivo
     plot_paths: dict {chiave: Path} dei PNG già generati
+
+    v0.22.0 (revisione di Astra sulla 0.22.0, rilievo R0210-R12-c). Il
+    summary si normalizza come lo scrive il JSON, valori non finiti a None,
+    così la prima resa dai dati in memoria e la rigenerazione dal summary
+    riletto mostrano gli stessi «n.d.»; prima la prima resa scriveva -inf.
     """
+    from .serialization import valori_finiti
+    summary = valori_finiti(summary)
     fonts = report_styles.register_fonts()
     styles = report_styles.build_styles(fonts)
 
@@ -1679,10 +1693,20 @@ def build_report(
 
     if rank_grm:
         story.append(Paragraph(INTESTAZIONI["confronto_grm"], styles["h2"]))
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N11-b). Il
+        # riquadro dice le fonti dei profili confrontati; attribuiva alla
+        # letteratura anche i profili derivati dall'audio.
+        fonti = {r.get("source_type") for r in rank_grm}
+        if fonti == {"audio_derived"}:
+            testo_fonti = "I profili di riferimento sono derivati da audio con `soundscape profile build`."
+        elif "audio_derived" in fonti:
+            testo_fonti = ("Fra i profili di riferimento alcuni sono stimati da letteratura, "
+                           "altri derivati da audio con `soundscape profile build`.")
+        else:
+            testo_fonti = "I profili di riferimento sono stimati da letteratura."
         story.append(report_styles.box_info(
-            "Confronto sperimentale con profili GRM letteratura-based",
-            "Sezione attivata manualmente via --compare=grm-experimental. "
-            "I profili di riferimento sono stimati da letteratura e non da audio reale.",
+            "Confronto sperimentale con profili GRM",
+            "Sezione attivata manualmente via --compare. " + _esc(testo_fonti),
             styles,
         ))
         story.append(Spacer(1, 6))

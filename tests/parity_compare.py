@@ -49,8 +49,14 @@ def tolleranza_valida(tol) -> float:
 
 
 def compare(a, b, tol: float, path: str = "") -> list[str]:
-    if not path:
-        tol = tolleranza_valida(tol)
+    """Differenze fra due summary. v0.22.0 (revisione di Astra sulla 0.22.0,
+    rilievo W0211-R12). La tolleranza si controlla sempre all'ingresso
+    pubblico, anche con un percorso iniziale; la ricorsione passa da
+    `_confronta`."""
+    return _confronta(a, b, tolleranza_valida(tol), path)
+
+
+def _confronta(a, b, tol: float, path: str = "") -> list[str]:
     diffs: list[str] = []
     if isinstance(a, dict) and isinstance(b, dict):
         keys = set(a) | set(b)
@@ -63,14 +69,14 @@ def compare(a, b, tol: float, path: str = "") -> list[str]:
             elif k not in b:
                 diffs.append(f"{p}: solo nel baseline")
             else:
-                diffs.extend(compare(a[k], b[k], tol, p))
+                diffs.extend(_confronta(a[k], b[k], tol, p))
         return diffs
     if isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
             diffs.append(f"{path}: lunghezza {len(a)} vs {len(b)}")
             return diffs
         for i, (xa, xb) in enumerate(zip(a, b)):
-            diffs.extend(compare(xa, xb, tol, f"{path}[{i}]"))
+            diffs.extend(_confronta(xa, xb, tol, f"{path}[{i}]"))
         return diffs
     if a is None or b is None:
         # v0.22.0, null è il dato indisponibile: due null coincidono, null
@@ -79,8 +85,16 @@ def compare(a, b, tol: float, path: str = "") -> list[str]:
             diffs.append(f"{path}: {a!r} vs {b!r} (null da un lato)")
         return diffs
     if isinstance(a, bool) or isinstance(b, bool):
-        if a != b:
+        # v0.22.0 (rilievo W0211-R12 di Astra sulla 0.22.0), un booleano è
+        # uguale solo a un booleano: True e 1 restano diversi.
+        if type(a) is not type(b) or a != b:
             diffs.append(f"{path}: {a!r} vs {b!r}")
+        return diffs
+    if isinstance(a, int) and isinstance(b, int):
+        # Interi confrontati senza passare dai float, che perdono le cifre
+        # oltre 2^53 (9007199254740992 e 9007199254740993 coincidevano).
+        if abs(a - b) > tol:
+            diffs.append(f"{path}: {a} vs {b} (delta {abs(a - b)})")
         return diffs
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         fa, fb = float(a), float(b)

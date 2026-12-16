@@ -74,6 +74,15 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
     valido non significativo. Con meno di due coppie resta la convenzione
     di prima, p 1.
     """
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-R10). alpha sta
+    # fra 0 e 1 esclusi; con alpha infinito un miglioramento minimo usciva
+    # significativo.
+    try:
+        alpha = float(alpha)
+    except (TypeError, ValueError):
+        raise ValueError(f"alpha non numerico: {alpha!r}") from None
+    if not (0.0 < alpha < 1.0):
+        raise ValueError(f"alpha fuori da (0, 1): {alpha!r}")
     a = [float(x) for x in old]
     b = [float(x) for x in new]
     if len(a) != len(b):
@@ -94,8 +103,12 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
     res = stats.ttest_rel(b, a)
     t = float(res.statistic)
     p = float(res.pvalue)
-    if math.isnan(t) or math.isnan(p):
-        return PairedTest(len(a), round(md, 4), 0.0, 1.0, len(a) - 1, 0.0, False)
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-R10). Un esito
+    # non finito di SciPy è un errore di calcolo, distinto dalle convenzioni
+    # dichiarate per una coppia sola e per le differenze costanti; prima
+    # usciva come confronto valido con p 1, e gli infiniti sfuggivano.
+    if not (math.isfinite(t) and math.isfinite(p)):
+        raise ValueError(f"test appaiato non calcolabile (t {t}, p {p})")
     dz = md / sdd
     return PairedTest(len(a), round(md, 4), round(t, 4), round(p, 5),
                       len(a) - 1, round(dz, 4), bool(md > 0 and p < alpha))

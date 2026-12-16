@@ -157,7 +157,8 @@ def test_profilo_derivato_porta_versione_e_revisione(tmp_path, monkeypatch):
     from scripts import profiles
     monkeypatch.setattr(config, "PROFILES_DIR", tmp_path)
     prof = profiles.build_profile_from_audio(
-        [str(FIXTURES_DIR / "pink_noise.wav")], "prova_derivata", {"title": "Prova"})
+        [str(FIXTURES_DIR / "pink_noise.wav")], "prova_derivata",
+        {"title": "Prova", "author": "A", "year": 2026})
     assert prof["skill_version"] == skill_version()
     assert prof["calc_revision"] == config.REVISIONE_CALCOLO
     salvato = json.loads((tmp_path / "prova_derivata.json").read_text(encoding="utf-8"))
@@ -242,3 +243,65 @@ def test_radar_di_corpus_estremi_sui_soli_valori_misurati(tmp_path, monkeypatch)
     cp.plot_ecoacoustic_radar(cp.extract_entries(summaries), tmp_path / "radar.png")
     assert [t[0] for t in tracciati] == pytest.approx([0.0, 1.0, 0.5])
     assert "non disponibili" in titoli[-1]
+
+
+@pytest.mark.parametrize("alpha", [0.0, 1.0, float("inf"), float("nan"), "x"])
+def test_paired_ttest_alpha_fuori_dominio(alpha):
+    """Revisione di Astra sulla 0.22.0, rilievo V021-R10. Con alpha infinito
+    old=[0, 0], new=[0, 1] usciva significativo."""
+    with pytest.raises(ValueError):
+        bs.paired_ttest([0, 0, 1], [0, 1, 1], alpha=alpha)
+
+
+def test_paired_ttest_esito_non_finito_e_un_errore(monkeypatch):
+    """Revisione di Astra sulla 0.22.0, rilievo V021-R10. Un NaN di SciPy
+    usciva come confronto valido con p 1."""
+    from types import SimpleNamespace
+    from scipy import stats
+    monkeypatch.setattr(stats, "ttest_rel",
+                        lambda b, a: SimpleNamespace(statistic=float("nan"), pvalue=float("nan")))
+    with pytest.raises(ValueError):
+        bs.paired_ttest([50, 52, 51], [60, 59, 63])
+
+
+def test_profilo_derivato_senza_null_e_validato(tmp_path, monkeypatch):
+    """Revisione di Astra sulla 0.22.0, rilievo V021-N11-a. Con file tutti
+    sotto due finestre aci e ndsi uscivano null, e senza anno year e
+    tradition null, contro i tipi dello schema."""
+    import numpy as np
+    import soundfile as sf
+    from scripts import profiles
+    monkeypatch.setattr(config, "PROFILES_DIR", tmp_path)
+    corto = tmp_path / "corto.wav"
+    sf.write(corto, (0.1 * np.random.default_rng(1).standard_normal(1000)).astype(np.float32), 22050)
+    prof = profiles.build_profile_from_audio([str(corto)], "corto",
+                                             {"title": "Corto", "author": "A", "year": 2026})
+    assert "aci" not in prof.get("ecoacoustic", {}) and "ndsi" not in prof.get("ecoacoustic", {})
+    assert "tradition" not in prof
+    assert profiles.validate_profile(prof) == []
+    assert profiles.validate_profile(dict(prof, year=None)) != []
+    # L'anno resta obbligatorio, come nel comando `profile build`.
+    with pytest.raises(ValueError, match="year"):
+        profiles.build_profile_from_audio([str(corto)], "senza_anno", {"title": "X"})
+
+
+def test_pdf_del_confronto_dice_le_fonti_e_la_revisione_superata(tmp_path):
+    """Revisione di Astra sulla 0.22.0, rilievo V021-N11-b. Il riquadro
+    attribuiva ogni profilo alla letteratura e la tabella ignorava la
+    revisione superata, che restava solo nella narrativa del primo posto."""
+    from scripts import report_pdf, report_styles
+    styles = report_styles.build_styles(report_styles.register_fonts())
+    rank = [{"profile_title": "A", "profile_author": "x", "cosine_distance": 0.1,
+             "source_type": "literature_based", "narrative_it": ""},
+            {"profile_title": "B", "profile_author": "y", "cosine_distance": 0.2,
+             "source_type": "audio_derived", "profile_stale": "superata", "narrative_it": ""}]
+    celle = str(report_pdf._build_confronto_grm_block(rank, styles)[0]._cellvalues)
+    assert "revisione superata" in celle
+    from pypdf import PdfReader
+    out = tmp_path / "grm.pdf"
+    report_pdf.build_report(summary={"metadata": {"filename": "x.wav"}, "technical": {},
+                                     "spectral": {}, "ecoacoustic": {}, "semantic": {},
+                                     "clap": {}},
+                            output_path=out, rank_grm=rank, agent_text="", plot_paths={})
+    testo = "".join(p.extract_text() for p in PdfReader(out).pages)
+    assert "derivati da audio" in testo

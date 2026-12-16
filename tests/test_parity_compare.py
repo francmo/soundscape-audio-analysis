@@ -79,3 +79,19 @@ def test_guardia_main_parita(tmp_path, monkeypatch):
     b.write_text(json.dumps({"x": [1.0, {"y": None}], "version": "0.2"}), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["parity_compare", str(a), str(b)])
     assert pc.main() == 0
+
+
+# --- Revisione di Astra sulla 0.22.0 (lotto X0220), prove nuove ------------
+
+def test_tolleranza_controllata_anche_con_un_percorso_iniziale():
+    """Rilievo W0211-R12. compare(1, 2, NaN, path=...) saltava il controllo
+    e restituiva parità."""
+    with pytest.raises(ValueError):
+        pc.compare(1.0, 2.0, NAN, path="eco.aci")
+
+
+def test_booleani_e_interi_grandi():
+    """Rilievo W0211-R12. True valeva 1, e due interi oltre 2^53 diversi di
+    uno coincidevano anche con tolleranza zero."""
+    assert len(pc.compare({"a": True}, {"a": 1}, 0)) == 1
+    assert len(pc.compare({"a": 9007199254740992}, {"a": 9007199254740993}, 0)) == 1

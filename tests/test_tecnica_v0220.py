@@ -8,6 +8,7 @@ opposti si annullavano. Le prove nuove cadono sulla 0.21.1 e passano sulla
 """
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 
@@ -316,3 +317,31 @@ def test_la_cli_usa_le_statistiche_del_bundle(tmp_path, monkeypatch):
     summary = _json.loads(open(r["summary_json"], encoding="utf-8").read())
     assert summary["technical"]["clipping"]["verdict"] == "presente"
     assert summary["technical"]["clipping"]["source"].startswith("segnale nativo")
+
+
+def test_pdf_dal_summary_riletto_con_i_null(tmp_path):
+    """Revisione di Astra sulla 0.22.0, rilievo R0210-R12-c. Un offset DC
+    null, un elemento null di per_channel e una quota di banda null facevano
+    cadere la formattazione numerica del PDF rigenerato dal summary riletto;
+    la prima resa dai dati in memoria scriveva invece -inf."""
+    from scripts import report_pdf, serialization
+    path = _stereo_tosato(tmp_path)
+    y, _ = load_audio_mono(path)
+    tech = technical_summary(path, y)
+    tech["dc_offset"]["offset"] = None
+    tech["dc_offset"]["per_channel"] = [None, 0.01]
+    tech["lufs"]["true_peak_db"] = float("-inf")
+    summary = {"version": "0.22.0", "metadata": {"filename": "tosato.wav", "duration_s": 2.0},
+               "technical": tech, "hum": {},
+               "spectral": {"bands_schafer": {"Mid": {"energy_pct": None, "energy_db": None,
+                                                      "range_hz": [500, 2000]}},
+                            "timbre": {}, "onsets": {}, "hifi_lofi": {}},
+               "ecoacoustic": {}, "semantic": {"enabled": False}, "clap": {"enabled": False}}
+    riletto = json.loads(serialization.dumps(summary))
+    for i, s in enumerate((summary, riletto)):
+        out = tmp_path / f"r{i}.pdf"
+        report_pdf.build_report(summary=s, output_path=out, rank_grm=[], agent_text="",
+                                plot_paths={})
+        from pypdf import PdfReader
+        testo = "".join(p.extract_text() for p in PdfReader(out).pages)
+        assert "-inf" not in testo

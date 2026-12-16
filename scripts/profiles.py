@@ -128,8 +128,25 @@ def revisione_superata(profile: dict) -> str | None:
             f"rigenerare con `soundscape profile build`")
 
 
+def _senza_vuoti(o):
+    """Copia senza le chiavi a None e senza i dizionari rimasti vuoti."""
+    if isinstance(o, dict):
+        out = {}
+        for k, v in o.items():
+            v = _senza_vuoti(v)
+            if v is None or (isinstance(v, dict) and not v):
+                continue
+            out[k] = v
+        return out
+    return o
+
+
 def validate_profile(profile: dict) -> list[str]:
-    """Validazione leggera manuale, ritorna lista errori."""
+    """Validazione leggera manuale, ritorna lista errori.
+
+    v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N11-a). Controlla
+    anche i tipi dei campi numerici presenti, finiti e diversi da booleani,
+    e di anno e tradizione."""
     errors: list[str] = []
     required_top = ["id", "title", "author", "year", "source_type", "spectral", "dynamic"]
     for field in required_top:
@@ -142,6 +159,25 @@ def validate_profile(profile: dict) -> list[str]:
                 errors.append(f"manca spectral.{f}")
     if "source_type" in profile and profile["source_type"] not in ("literature_based", "audio_derived"):
         errors.append(f"source_type non valido: {profile['source_type']}")
+    import math
+
+    def numero(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+    if "year" in profile and not (isinstance(profile["year"], int) and not isinstance(profile["year"], bool)):
+        errors.append("year deve essere un intero")
+    if "tradition" in profile and not isinstance(profile["tradition"], str):
+        errors.append("tradition deve essere una stringa")
+    for blocco in ("spectral", "dynamic", "ecoacoustic", "density"):
+        for k, v in (profile.get(blocco) or {}).items():
+            if k == "bands_pct":
+                if not isinstance(v, dict) or not all(numero(x) for x in v.values()):
+                    errors.append(f"{blocco}.bands_pct con valori non numerici")
+            elif k == "qualitative":
+                if not isinstance(v, str):
+                    errors.append(f"{blocco}.qualitative deve essere una stringa")
+            elif not numero(v):
+                errors.append(f"{blocco}.{k} non numerico")
     return errors
 
 
@@ -234,6 +270,15 @@ def build_profile_from_audio(
             "onset_per_sec": avg(onsets),
         },
     }
+
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N11-a). I campi
+    # senza osservazioni restano fuori, perché lo schema li vuole numeri o
+    # stringhe; prima un insieme di file tutti sotto due finestre scriveva
+    # aci e ndsi null, e un profilo senza anno scriveva year e tradition null.
+    profile = _senza_vuoti(profile)
+    errori = validate_profile(profile)
+    if errori:
+        raise ValueError("profilo derivato non valido: " + "; ".join(errori))
 
     out_path = config.PROFILES_DIR / f"{output_name}.json"
     backup_dir = config.PROFILES_DIR / "literature_backup"

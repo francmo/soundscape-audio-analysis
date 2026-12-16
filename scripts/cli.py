@@ -133,7 +133,12 @@ def _analyze_single(
     _lap("load")
 
     click.echo(f"[2/10] Livelli, dinamica, LUFS")
-    tech = technical.technical_summary(audio_path, y)
+    # v0.22.0, clipping, DC offset e picco del file sul segnale nativo.
+    tech = technical.technical_summary(
+        audio_path, y,
+        nativi=bundle.get("nativi") if bundle is not None else None,
+        canali=meta.get("channels"), sr_nativo=meta.get("sr"),
+    )
     _lap("levels_lufs")
 
     click.echo(f"[3/10] Hum check (baseline locale)")

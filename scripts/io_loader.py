@@ -227,6 +227,11 @@ def load_audio_bundle(
         bundle["mc"] = None
         bundle["y"] = _res(downmix_native, sr_analysis)
 
+    # v0.22.0 (audit di giugno 2026). Picco, clipping e DC offset sul segnale
+    # nativo, canale per canale, dai dati già letti.
+    from .technical import statistiche_native
+    bundle["nativi"] = statistiche_native(data=data, sr=sr_native)
+
     bundle["y_hum"] = _res(downmix_native, sr_hum)
     if want_panns:
         bundle["y_panns"] = _res(downmix_native, sr_panns)

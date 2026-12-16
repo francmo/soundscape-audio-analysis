@@ -97,7 +97,15 @@ def _build_livelli_table(tech: dict, styles) -> Table:
     lufs = tech.get("lufs", {})
     rows = [
         ["Parametro", "Valore", "Note"],
-        [PARAMETRI["peak"], _fmt(lvl.get("peak_dbfs"), "{:.2f} dBFS"), ""],
+        [PARAMETRI["peak"], _fmt(lvl.get("peak_dbfs"), "{:.2f} dBFS"),
+         "segnale di analisi, downmix a 22050 Hz"],
+    ]
+    # v0.22.0 (audit di giugno 2026). Picco del file su tutti i canali alla
+    # frequenza nativa, accanto a quello del segnale di analisi.
+    if lvl.get("sample_peak_native_dbfs") is not None:
+        rows.append(["Picco del file", _fmt(lvl.get("sample_peak_native_dbfs"), "{:.2f} dBFS"),
+                     "tutti i canali, frequenza nativa"])
+    rows += [
         [PARAMETRI["rms"], _fmt(lvl.get("rms_dbfs"), "{:.2f} dBFS"), ""],
         [PARAMETRI["crest"], _fmt(lvl.get("crest_db"), "{:.2f} dB"), ""],
         [PARAMETRI["dr"], _fmt(lvl.get("dynamic_range_db"), "{:.2f} dB"), "P95-P10 dei frame RMS"],
@@ -112,10 +120,20 @@ def _build_livelli_table(tech: dict, styles) -> Table:
 def _build_diagnosi_table(tech: dict, hum: dict, styles) -> Table:
     clip = tech.get("clipping", {})
     dc = tech.get("dc_offset", {})
+    valore_clip = f"{clip.get('samples', 0)} campioni ({clip.get('pct', 0):.4f}%)"
+    valore_dc = f"{dc.get('offset', 0):.6f}"
+    # v0.22.0 (audit di giugno 2026). Sul segnale nativo, con più canali, il
+    # valore dice canale per canale dove sta il difetto.
+    per_canale = clip.get("per_channel") or []
+    if len(per_canale) > 1 and any(per_canale):
+        valore_clip += ", per canale " + " / ".join(str(int(n)) for n in per_canale)
+    dc_canali = dc.get("per_channel") or []
+    if len(dc_canali) > 1:
+        valore_dc += ", per canale " + " / ".join(f"{float(d):+.4f}" for d in dc_canali)
     rows = [
         ["Controllo", "Valore", "Esito"],
-        [PARAMETRI["clipping"], f"{clip.get('samples', 0)} campioni ({clip.get('pct', 0):.4f}%)", clip.get("verdict", "")],
-        [PARAMETRI["dc_offset"], f"{dc.get('offset', 0):.6f}", dc.get("verdict", "")],
+        [PARAMETRI["clipping"], valore_clip, clip.get("verdict", "")],
+        [PARAMETRI["dc_offset"], valore_dc, dc.get("verdict", "")],
         [PARAMETRI["hum_50"], _hum_row(hum, 50), _hum_verdict(hum, 50)],
         [PARAMETRI["hum_60"], _hum_row(hum, 60), _hum_verdict(hum, 60)],
     ]

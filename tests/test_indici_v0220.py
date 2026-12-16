@@ -152,3 +152,81 @@ def test_guardia_silenzio_digitale_resta_zero_misurato(backend):
                               extended=True, backend=backend)
     assert "unavailable_reason" not in eco
     assert _indici(eco) == [0.0] * 7
+
+
+# ===========================================================================
+# Parametri di ADI e AEI (revisione di Astra sulla 0.21.0, rilievi N10 e R09)
+# ===========================================================================
+
+def _adi_del_motore(backend):
+    if backend == "maad":
+        from scripts.ecoacoustic_maad import compute_adi_aei
+    else:
+        from scripts.ecoacoustic import compute_adi_aei
+    return compute_adi_aei
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+@pytest.mark.parametrize("soglia", [float("nan"), float("inf"), float("-inf")])
+def test_adi_soglia_non_finita_rifiutata(backend, soglia):
+    """Con soglia NaN ADI valeva 0 nel legacy e ln 10 in maad."""
+    with pytest.raises(ValueError):
+        _adi_del_motore(backend)(_rumore(3 * SR), SR, db_threshold=soglia)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+@pytest.mark.parametrize("passo", [0.0, -1000.0])
+def test_adi_passo_non_positivo_rifiutato(backend, passo):
+    """Con passo 0 il legacy alzava ZeroDivisionError, con un passo negativo
+    i due motori calcolavano su zero bande."""
+    with pytest.raises(ValueError):
+        _adi_del_motore(backend)(_rumore(3 * SR), SR, freq_step=passo)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_guardia_adi_passo_nan_rifiutato(backend):
+    """Prova di guardia. Un passo NaN alzava già ValueError nella 0.21.1,
+    dalla conversione a intero del numero di bande."""
+    with pytest.raises(ValueError):
+        _adi_del_motore(backend)(_rumore(3 * SR), SR, freq_step=float("nan"))
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_adi_senza_bande_intere_indisponibile(backend):
+    """Con la frequenza massima sotto il passo il legacy dava ADI e AEI 0 e
+    maad alzava TypeError."""
+    res = _adi_del_motore(backend)(_rumore(3 * SR), SR, max_freq=500.0)
+    assert res["adi"] is None and res["aei"] is None
+    assert res["bands_count"] == 0
+
+
+def test_maad_riceve_le_sole_bande_intere(monkeypatch):
+    """Il wrapper passava a maad fmax 2500 e dichiarava due bande; ora maad
+    riceve 2000, le stesse bande di `bands_count`."""
+    import maad.features as mf
+    visti = []
+    orig_adi, orig_aei = mf.acoustic_diversity_index, mf.acoustic_eveness_index
+
+    def adi(*a, **k):
+        visti.append(("adi", k["fmax"], k["bin_step"]))
+        return orig_adi(*a, **k)
+
+    def aei(*a, **k):
+        visti.append(("aei", k["fmax"], k["bin_step"]))
+        return orig_aei(*a, **k)
+
+    monkeypatch.setattr(mf, "acoustic_diversity_index", adi)
+    monkeypatch.setattr(mf, "acoustic_eveness_index", aei)
+    from scripts.ecoacoustic_maad import compute_adi_aei
+    res = compute_adi_aei(_rumore(3 * SR), SR, max_freq=2500.0)
+    assert res["bands_count"] == 2
+    assert visti == [("adi", 2000.0, 1000.0), ("aei", 2000.0, 1000.0)]
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_guardia_adi_di_serie_con_dieci_bande(backend):
+    """Prova di guardia. Coi parametri di serie a 22050 Hz le bande intere
+    sono dieci e ADI e AEI sono numeri finiti."""
+    res = _adi_del_motore(backend)(_rumore(3 * SR), SR)
+    assert res["bands_count"] == 10
+    assert np.isfinite(res["adi"]) and np.isfinite(res["aei"])

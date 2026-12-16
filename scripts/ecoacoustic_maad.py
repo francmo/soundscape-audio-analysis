@@ -234,15 +234,25 @@ def compute_adi_aei(y: np.ndarray, sr: int,
     `bin_step` parametro di maad corrisponde a `freq_step` del legacy.
     Default AEI in maad e' bin_step=500; lo forziamo a `freq_step` per
     coerenza col legacy.
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievi N10 e R09). Parametri
+    controllati come nel legacy (`bande_intere_adi`), e maad riceve come
+    `fmax` le sole bande intere, le stesse di `bands_count`; maad 1.4.3
+    tronca da sé con `floor((fmax - fmin) / bin_step)`, quindi a 22050 Hz,
+    con fmax 10000, i valori restano quelli di prima.
     """
     from maad.features import acoustic_diversity_index, acoustic_eveness_index
+    from .ecoacoustic import adi_aei_senza_bande, bande_intere_adi
+    n_bands = bande_intere_adi(sr, max_freq, db_threshold, freq_step)
+    if n_bands == 0:
+        return adi_aei_senza_bande(db_threshold, freq_step)
+    fmax_intere = n_bands * float(freq_step)
     Sxx, fn = _compute_spectrogram(y, sr, n_fft=n_fft)
-    max_f = float(min(max_freq, sr / 2))
     if not _spettro_finito(Sxx):
         return {
             "adi": None,
             "aei": None,
-            "bands_count": int(max_f // freq_step),
+            "bands_count": n_bands,
             "freq_step_hz": freq_step,
             "db_threshold": db_threshold,
         }
@@ -255,24 +265,23 @@ def compute_adi_aei(y: np.ndarray, sr: int,
         return {
             "adi": 0.0,
             "aei": 0.0,
-            "bands_count": int(max_f // freq_step),
+            "bands_count": n_bands,
             "freq_step_hz": freq_step,
             "db_threshold": db_threshold,
         }
     adi = acoustic_diversity_index(
         Sxx, fn,
-        fmax=max_f,
+        fmax=fmax_intere,
         bin_step=freq_step,
         dB_threshold=db_threshold,
         index="shannon",
     )
     aei = acoustic_eveness_index(
         Sxx, fn,
-        fmax=max_f,
+        fmax=fmax_intere,
         bin_step=freq_step,
         dB_threshold=db_threshold,
     )
-    n_bands = int(max_f // freq_step)
     # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R09). Un valore non
     # finito della libreria è un dato indisponibile, None; fino alla 0.21.1
     # valeva 0, e il radar lo leggeva come misura.

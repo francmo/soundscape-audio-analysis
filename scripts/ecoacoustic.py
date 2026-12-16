@@ -363,6 +363,47 @@ def compute_bioacoustic_index(
     return round(bi, 2)
 
 
+def bande_intere_adi(sr: int, max_freq: float, db_threshold: float,
+                     freq_step: float) -> int:
+    """Numero di bande intere di ADI e AEI fino a `max_freq` (al più Nyquist),
+    dopo il controllo dei parametri.
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N10). Una soglia non
+    finita e un passo non positivo o non finito alzano ValueError; fino alla
+    0.21.1 con soglia NaN ADI valeva 0 nel legacy e ln 10 in maad, e con
+    passo 0 il legacy alzava ZeroDivisionError. Una frequenza massima NaN
+    alza ValueError, una frequenza massima sotto il passo dà zero bande.
+    """
+    import math
+    try:
+        soglia = float(db_threshold)
+        passo = float(freq_step)
+        massima = float(max_freq)
+    except (TypeError, ValueError):
+        raise ValueError("parametri di ADI e AEI non numerici") from None
+    if not math.isfinite(soglia):
+        raise ValueError(f"soglia di ADI e AEI non finita: {db_threshold!r}")
+    if not math.isfinite(passo) or passo <= 0:
+        raise ValueError(f"passo di ADI e AEI non valido: {freq_step!r}, serve un numero positivo")
+    if math.isnan(massima):
+        raise ValueError("frequenza massima di ADI e AEI non numerica (NaN)")
+    max_f = min(massima, sr / 2)
+    return max(int(max_f // passo), 0)
+
+
+def adi_aei_senza_bande(db_threshold: float, freq_step: float) -> dict:
+    """ADI e AEI indisponibili, quando nessuna banda intera sta sotto la
+    frequenza massima (v0.22.0; fino alla 0.21.1 il legacy dava 0 e maad
+    alzava TypeError)."""
+    return {
+        "adi": None,
+        "aei": None,
+        "bands_count": 0,
+        "freq_step_hz": freq_step,
+        "db_threshold": db_threshold,
+    }
+
+
 def compute_adi_aei(
     y: np.ndarray,
     sr: int,
@@ -387,13 +428,16 @@ def compute_adi_aei(
     dove la 0.20.0 dava il massimo (ln 10), e AEI resta 0. Si usano le sole
     bande intere fino a max_freq, come soundecology e come `bands_count` del
     motore maad. La soglia si applica in lineare sulla magnitudine
-    (20 log10), senza costruire lo spettrogramma in dB.
+    (20 log10), senza costruire lo spettrogramma in dB. v0.22.0, parametri
+    controllati da `bande_intere_adi`; senza bande intere ADI e AEI valgono
+    None.
     """
     import librosa
+    n_bands = bande_intere_adi(sr, max_freq, db_threshold, freq_step)
+    if n_bands == 0:
+        return adi_aei_senza_bande(db_threshold, freq_step)
     S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
     freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
-    max_f = min(max_freq, sr / 2)
-    n_bands = int(max_f // freq_step)
     s_max = float(S.max()) if S.size else 0.0
     soglia = s_max * 10 ** (db_threshold / 20.0)
     proportions = []

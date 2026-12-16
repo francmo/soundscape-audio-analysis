@@ -433,3 +433,47 @@ def test_pdf_coi_null_nel_precheck_nell_hum_e_nella_semantica(tmp_path):
     report_pdf.build_report(summary=riletto, output_path=out, rank_grm=[], agent_text="",
                             plot_paths={})
     assert out.stat().st_size > 1000
+
+
+def test_flusso_a_pezzi_dispari_uguale_ai_dati_del_bundle(tmp_path, monkeypatch):
+    """Rilievo A17 della passata di Argon. Il flusso di ffmpeg arriva a pezzi
+    che tagliano i frame a metà (3, 5, 7, 11, 13 e 1021 byte, mai multipli
+    degli 8 byte di un frame stereo); il resto si ricongiunge al pezzo dopo e
+    le statistiche coincidono con quelle dei dati letti in un colpo."""
+    from itertools import cycle
+    from scripts import technical
+    from scripts.technical import statistiche_native
+    path = _stereo_tosato(tmp_path)
+    dati, _ = sf.read(path, dtype="float32", always_2d=True)
+    flusso = dati.astype("<f4").tobytes()
+
+    class Pezzi:
+        def __init__(self, b):
+            self.b, self.i, self.misure = b, 0, cycle([3, 5, 7, 11, 13, 1021])
+
+        def read(self, n):
+            k = min(n, next(self.misure))
+            out = self.b[self.i:self.i + k]
+            self.i += len(out)
+            return out
+
+        def close(self):
+            pass
+
+    class Processo:
+        def __init__(self):
+            self.stdout = Pezzi(flusso)
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    vero = technical.subprocess.Popen
+    monkeypatch.setattr(technical.subprocess, "Popen",
+                        lambda cmd, *a, **k: Processo() if "f32le" in cmd else vero(cmd, *a, **k))
+    a_pezzi = statistiche_native(path, canali=2, sr=SR_NATIVO)
+    in_un_colpo = statistiche_native(data=dati, sr=SR_NATIVO)
+    assert a_pezzi["frames"] == dati.shape[0]
+    assert a_pezzi == in_un_colpo

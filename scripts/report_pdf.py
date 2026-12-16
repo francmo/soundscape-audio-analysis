@@ -449,9 +449,13 @@ def _build_confronto_grm_block(rank: list[dict], styles) -> list:
     story.append(Spacer(1, 6))
     if rank:
         best = rank[0]
+        # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A15). La narrativa
+        # porta titolo e autore del profilo, scritti da chi lo costruisce, e
+        # va protetta prima del Paragraph: un titolo fra parentesi angolari
+        # spariva e un tag non chiuso fermava il PDF.
         story.append(report_styles.box_neutral(
             "Profilo più vicino",
-            best.get("narrative_it", ""),
+            _esc(best.get("narrative_it") or ""),
             styles,
         ))
     return story

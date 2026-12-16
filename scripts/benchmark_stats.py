@@ -70,9 +70,11 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
 
     v0.22.0 (revisione di Astra sulla 0.21.0, rilievo R10). Liste di
     lunghezze diverse e punteggi non finiti alzano ValueError, perché il
-    confronto non si esegue; fino alla 0.21.1 davano p 1, come un confronto
-    valido non significativo. Con meno di due coppie resta la convenzione
-    di prima, p 1.
+    confronto non si esegue. Fino alla 0.21.1 le liste di lunghezze diverse
+    davano p 1, come un confronto valido non significativo, e un punteggio
+    NaN o infinito faceva cadere il calcolo dentro `statistics` con
+    AttributeError (passata di Argon sulla 0.22.0, rilievo A18). Con meno
+    di due coppie resta la convenzione di prima, p 1.
     """
     # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-R10). alpha sta
     # fra 0 e 1 esclusi; con alpha infinito un miglioramento minimo usciva

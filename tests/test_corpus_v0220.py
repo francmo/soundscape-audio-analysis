@@ -492,15 +492,35 @@ def test_profilo_con_valori_non_finiti_e_anni_non_validi(tmp_path, monkeypatch):
                                       "dynamic": {}}) == ["spectral deve essere un oggetto"]
 
 
+def _paragrafi(flowable):
+    """Frammenti di testo di tutti i Paragraph dentro un flowable annidato."""
+    from reportlab.platypus import Paragraph
+    if isinstance(flowable, Paragraph):
+        return list(flowable.frags)
+    figli = getattr(flowable, "_content", None) or []
+    righe = getattr(flowable, "_cellvalues", None) or []
+    out = []
+    for f in figli:
+        out += _paragrafi(f)
+    for riga in righe:
+        for cella in riga:
+            for c in (cella if isinstance(cella, (list, tuple)) else [cella]):
+                out += _paragrafi(c)
+    return out
+
+
 def test_tabella_grm_con_fonte_mancante_e_testo_da_proteggere():
     """Rilievo A15. Una fonte None con la revisione superata alzava TypeError,
     e fonte e narrativa arrivavano a ReportLab senza escaping."""
     from scripts import report_pdf, report_styles
     styles = report_styles.build_styles(report_styles.register_fonts())
     rank = [{"profile_title": "A", "profile_author": "x", "cosine_distance": 0.1,
-             "source_type": None, "profile_stale": "superata", "narrative_it": "a < b & c"}]
+             "source_type": None, "profile_stale": "superata",
+             "narrative_it": "Rispetto a <Studio> di A & B<b>: centroide comparabile."}]
     blocco = report_pdf._build_confronto_grm_block(rank, styles)
     assert "revisione superata" in str(blocco[0]._cellvalues)
+    testo = "".join(getattr(f, "text", "") for f in _paragrafi(blocco[-1]))
+    assert "<Studio>" in testo and "B<b>" in testo
 
 
 def test_tabulate_con_un_blocco_interno_malformato(tmp_path, capsys):

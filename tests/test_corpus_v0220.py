@@ -305,3 +305,42 @@ def test_pdf_del_confronto_dice_le_fonti_e_la_revisione_superata(tmp_path):
                             output_path=out, rank_grm=rank, agent_text="", plot_paths={})
     testo = "".join(p.extract_text() for p in PdfReader(out).pages)
     assert "derivati da audio" in testo
+
+
+def test_tabulate_tiene_i_punteggi_nulli_e_scarta_le_radici_non_oggetto(tmp_path):
+    """Revisione di Astra sulla 0.22.0, rilievi N09 e N10. Un punteggio
+    misurato di 0,0 lasciava la cella vuota (con due campioni a 0,0 e 0,4 la
+    mediana era 0,4), e un summary con radice null fermava tabulate."""
+    import csv
+    from scripts.corpus_csv import run_tabulate
+    cartella = tmp_path / "corpus" / "g"
+    cartella.mkdir(parents=True)
+    base = {"version": skill_version(), "calc_revision": config.REVISIONE_CALCOLO,
+            "metadata": {"duration_s": 3.0}, "technical": {}, "spectral": {},
+            "ecoacoustic": {"backend_used": "legacy"}, "clap": {}}
+    for nome, punteggio in (("a", 0.0), ("b", 0.4)):
+        dati = dict(base, semantic={"classifier": {"top_global": [{"name": "Rain", "score": punteggio}]}})
+        (cartella / f"{nome}_summary.json").write_text(json.dumps(dati), encoding="utf-8")
+    (cartella / "c_summary.json").write_text("null", encoding="utf-8")
+    out = run_tabulate(tmp_path / "corpus", group_by_parent=True)
+    campioni = list(csv.DictReader(open(out["campioni"], encoding="utf-8")))
+    assert sorted(r["panns_score"] for r in campioni) == ["0.0", "0.4"]
+    gruppi = list(csv.DictReader(open(out["gruppi"], encoding="utf-8")))
+    assert float(gruppi[0]["panns_score"]) == pytest.approx(0.2)
+
+
+def test_payload_ridotto_maschera_il_nome_del_file(tmp_path):
+    """Revisione di Astra sulla 0.22.0, rilievo N08. La CLI passa all'agente
+    il payload ridotto, dove il nome del file sta in `file.name`, e la
+    maschera copriva solo `metadata`."""
+    from scripts.agent_bridge import AGENT_PAYLOAD_MASK, _sanitize_summary_for_agent
+    from scripts.agent_payload import write_agent_payload
+    payload = tmp_path / "x_agent_payload.json"
+    write_agent_payload({"metadata": {"filename": "Vicolo_dei_Mori_2026.wav"}}, "", payload)
+    out = _sanitize_summary_for_agent(payload)
+    try:
+        testo = out.read_text(encoding="utf-8")
+        assert "Vicolo_dei_Mori" not in testo and AGENT_PAYLOAD_MASK in testo
+    finally:
+        if out != payload:
+            out.unlink(missing_ok=True)

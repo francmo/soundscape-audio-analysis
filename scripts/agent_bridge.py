@@ -77,6 +77,14 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
         if "filename" in meta:
             meta["filename"] = AGENT_PAYLOAD_MASK
         summary["metadata"] = meta
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N08). La CLI passa il
+    # payload ridotto, dove il nome del file sta in `file.name`, che fino alla
+    # 0.21.1 restava leggibile dall'agente.
+    file_blocco = summary.get("file")
+    if isinstance(file_blocco, dict):
+        for chiave in ("name", "path", "filename"):
+            if chiave in file_blocco:
+                file_blocco[chiave] = AGENT_PAYLOAD_MASK
 
     fd, tmp = tempfile.mkstemp(prefix="soundscape_agent_payload_", suffix=".json")
     try:

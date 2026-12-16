@@ -55,7 +55,15 @@ def _primo(lista, campo_nome="name", campo_score="score"):
         if isinstance(v, dict):
             nome = (v.get(campo_nome) or v.get("name") or v.get("label")
                     or v.get("tag") or v.get("prompt"))
-            return nome, v.get(campo_score) or v.get("prob") or v.get("value")
+            # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N09). Il
+            # primo punteggio presente e finito, anche se vale 0; con «or» un
+            # punteggio misurato di 0,0 lasciava la cella vuota.
+            import math
+            for chiave in (campo_score, "prob", "value"):
+                p = v.get(chiave)
+                if isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p):
+                    return nome, p
+            return nome, None
     return None, None
 
 
@@ -143,6 +151,12 @@ def run_tabulate(
         try:
             dati = json.loads(sommario.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
+            illeggibili += 1
+            continue
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N10). Una radice
+        # diversa da un oggetto (null, lista) è illeggibile come summary;
+        # cadeva alla prima lettura di estrai_campione.
+        if not isinstance(dati, dict):
             illeggibili += 1
             continue
         sid = sommario.name.replace("_summary.json", "")

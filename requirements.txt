@@ -54,6 +54,8 @@ pywavelets>=1.4,<1.6
 # Testing e validazione
 pytest>=8.0
 jsonschema>=4.20
+# v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N14), testo dei PDF nelle prove.
+pypdf>=6.0
 
 # pkg_resources deprecato da setuptools 82, tensorflow-hub lo richiede ancora
 setuptools<81

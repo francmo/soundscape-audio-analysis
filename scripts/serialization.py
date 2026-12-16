@@ -28,7 +28,7 @@ def _default(o: Any):
 
 
 def valori_finiti(o: Any) -> Any:
-    """Copia di `o` con i valori non finiti (NaN, +inf, -inf) al posto di None.
+    """Copia di `o` con None al posto dei valori non finiti (NaN, +inf, -inf).
 
     Dizionari, liste e tuple si percorrono, gli array numpy passano da
     `tolist()`; gli scalari finiti, numpy compresi, restano come sono e li

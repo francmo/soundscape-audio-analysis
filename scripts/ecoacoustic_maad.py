@@ -21,9 +21,11 @@ API v1.4.3 usata (ispezionata e verificata, NON assumere nomi):
 Note metodologiche:
 - ACI totale = terzo elemento della tupla (scalare, Pieretti 2011).
 - NDSI = primo elemento della tupla (Kasten 2012).
-- H = Ht * Hf dove Ht = `temporal_entropy` e Hf = EAS (primo elemento di
-  `spectral_entropy`, "Entropy of Average Spectrum", corrispondente al H
-  spettrale classico Sueur 2008).
+- H = Ht * Hf dove Ht = `temporal_entropy` (con ripiego sull'inviluppo di
+  Hilbert del legacy quando la libreria dà un valore non finito) e
+  Hf = 1 - EAS (EAS è il primo elemento di `spectral_entropy`, "Entropy of
+  Average Spectrum"; il complemento corrisponde all'H spettrale classico di
+  Sueur 2008, vedi `compute_entropy_h`).
 - `acoustic_entropy` come funzione unica NON ESISTE in maad 1.4.3: va composta.
 - Default parametri (banda, finestra, soglia) allineati a quelli del legacy
   per massimizzare parity.

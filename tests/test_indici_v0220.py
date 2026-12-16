@@ -109,8 +109,9 @@ def test_motore_maad_spettro_con_nan_non_e_silenzio(monkeypatch):
 
 
 def test_radar_indici_indisponibili_a_meta_raggio(tmp_path, monkeypatch):
-    """Il radar leggeva un indice mancante come 0, cioè ACI 0, NDSI -1 sul
-    bordo antropofonico, H e BI al centro."""
+    """Il radar leggeva un indice mancante come 0, cioè ACI, H e BI al centro
+    e NDSI 0, che dopo lo spostamento in [0, 1] sta a metà raggio come un
+    rapporto bilanciato misurato."""
     from scripts.plotting import plot_ecoacoustic_radar
     etichette, tracciati = _cattura_radar(monkeypatch)
     eco = {"aci": None, "ndsi": {"ndsi": None}, "h_entropy": {"h_total": None},

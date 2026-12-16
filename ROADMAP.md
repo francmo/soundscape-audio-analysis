@@ -407,7 +407,7 @@ precedente" (paired t-test p<0.05).
 
 #### v0.26+ - Architettura speculativa (solo dopo v0.25; era "v0.17+")
 
-Solo se dopo v0.25 il sistema e' statisticamente stabile e i gap
+Solo se dopo v0.25 il sistema è statisticamente stabile e i gap
 residui lo giustificano. Nessun impegno di timeline.
 
 - Conflict resolver CLAP/PANNs con tabella priorita' + flag `conflict=true`

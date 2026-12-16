@@ -803,9 +803,9 @@ def init_profiles(overwrite):
 @click.option("--clap-vocab", "clap_vocab_paths", multiple=True,
               type=click.Path(path_type=Path),
               help="v0.20.0: vocabolario CLAP dell'utente (JSON, ripetibile), "
-                   "applicato a ogni file del corpus come in analyze. Con "
-                   "summary in cache serve --rerun per applicarlo ai file "
-                   "gia' analizzati.")
+                   "applicato a ogni file del corpus come in analyze. Dalla "
+                   "v0.22.0 la cache confronta i vocabolari per impronta e "
+                   "rianalizza da sé i file fatti con vocabolari diversi.")
 def report_command(folder, output_dir, corpus_title, rerun, yes, model,
                    no_synth, golden_path, low_impact, synth_timeout,
                    clap_vocab_paths):

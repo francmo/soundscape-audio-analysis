@@ -165,7 +165,10 @@ def _fig_standard(figsize=(10, 5)):
 
 def plot_lufs_bar(entries: list[CorpusEntry], out_path: Path) -> Path:
     labels = [_short_label(e.filename) for e in entries]
-    values = [e.lufs if e.lufs is not None else 0 for e in entries]
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A06). Un valore mancante
+    # resta senza barra e con l'etichetta n.d.; valeva 0, una misura inventata.
+    mancanti = [e.lufs is None or not np.isfinite(e.lufs) for e in entries]
+    values = [0.0 if m else e.lufs for e, m in zip(entries, mancanti)]
 
     fig, ax = _fig_standard(figsize=(10, max(4, 0.4 * len(entries) + 1.5)))
     y_pos = np.arange(len(entries))
@@ -182,7 +185,9 @@ def plot_lufs_bar(entries: list[CorpusEntry], out_path: Path) -> Path:
     ax.legend(fontsize=8, loc="lower right")
 
     for i, v in enumerate(values):
-        if v:
+        if mancanti[i]:
+            ax.text(0, i, " n.d.", va="center", ha="left", fontsize=8, color=FG_ON_LIGHT)
+        elif v:
             ax.text(v + 0.3 if v < 0 else v - 0.3, i, f"{v:.1f}",
                      va="center", ha="left" if v < 0 else "right",
                      fontsize=8, color=FG_ON_LIGHT)
@@ -197,7 +202,10 @@ def plot_lufs_bar(entries: list[CorpusEntry], out_path: Path) -> Path:
 
 def plot_dynamic_range_bar(entries: list[CorpusEntry], out_path: Path) -> Path:
     labels = [_short_label(e.filename) for e in entries]
-    values = [e.dynamic_range if e.dynamic_range is not None else 0 for e in entries]
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A06). Un valore mancante
+    # resta senza barra e con l'etichetta n.d.; valeva 0, una misura inventata.
+    mancanti = [e.dynamic_range is None or not np.isfinite(e.dynamic_range) for e in entries]
+    values = [0.0 if m else e.dynamic_range for e, m in zip(entries, mancanti)]
 
     fig, ax = _fig_standard(figsize=(10, max(4, 0.4 * len(entries) + 1.5)))
     y_pos = np.arange(len(entries))
@@ -209,7 +217,9 @@ def plot_dynamic_range_bar(entries: list[CorpusEntry], out_path: Path) -> Path:
     ax.set_title("Dinamica percettiva per file del corpus (P95-P10 frame RMS)",
                   fontsize=11, weight="bold")
     for i, v in enumerate(values):
-        if v:
+        if mancanti[i]:
+            ax.text(0, i, " n.d.", va="center", ha="left", fontsize=8, color=FG_ON_LIGHT)
+        elif v:
             ax.text(v + 0.3, i, f"{v:.1f}",
                      va="center", ha="left", fontsize=8, color=FG_ON_LIGHT)
 
@@ -248,6 +258,15 @@ def plot_schafer_heatmap(entries: list[CorpusEntry], out_path: Path) -> Path:
     for i in range(matrix.shape[0]):
         for j in range(matrix.shape[1]):
             v = matrix[i, j]
+            # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A05). Una quota
+            # mancante, NaN nella matrice, prendeva il colore «bad» trasparente
+            # della mappa, letto come nero, e il testo «nan» usciva bianco su
+            # bianco; ora la cella resta di fondo e il testo è n.d. nel colore
+            # del corpo.
+            if not np.isfinite(v):
+                ax.text(j, i, "n.d.", ha="center", va="center",
+                        color=FG_ON_LIGHT, fontsize=8)
+                continue
             # Contrasto: testo nero se cella chiara, bianco se cella scura
             cell_rgb = im.cmap(im.norm(v))[:3]
             hex_cell = "#{:02x}{:02x}{:02x}".format(
@@ -298,7 +317,13 @@ def plot_ecoacoustic_radar(entries: list[CorpusEntry], out_path: Path) -> Path:
         return out
 
     acis = norm_column([e.aci for e in entries])
-    ndsi_shifted = [(e.ndsi + 1) / 2 if e.ndsi is not None else None for e in entries]  # da [-1,1] a [0,1]
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A06), lo spostamento
+    # solo sui numeri finiti; un booleano o una stringa resta mancante.
+    import math as _math
+    ndsi_shifted = [(float(e.ndsi) + 1) / 2
+                    if isinstance(e.ndsi, (int, float)) and not isinstance(e.ndsi, bool)
+                    and _math.isfinite(e.ndsi) else None
+                    for e in entries]  # da [-1,1] a [0,1]
     ndsi_norm = norm_column(ndsi_shifted)
     h_norm = norm_column([e.h_total for e in entries])
     # v0.21.1 (revisione di Astra sulla 0.21.1, rilievo N02). Su un corpus
@@ -339,7 +364,8 @@ def plot_ecoacoustic_radar(entries: list[CorpusEntry], out_path: Path) -> Path:
     ax.set_yticklabels(["0.25", "0.50", "0.75", "1.00"], color=FG_ON_LIGHT, fontsize=8)
     titolo = "Indici ecoacustici normalizzati sul corpus"
     if mancanti[0]:
-        titolo += f"\n{mancanti[0]} valori non disponibili a metà raggio"
+        titolo += (f"\n{mancanti[0]} valore non disponibile a metà raggio" if mancanti[0] == 1
+                   else f"\n{mancanti[0]} valori non disponibili a metà raggio")
     ax.set_title(titolo, fontsize=11, weight="bold", color=FG_ON_LIGHT, pad=20)
     ax.legend(loc="upper right", bbox_to_anchor=(1.35, 1.1),
                fontsize=8, facecolor=BG_FIGURE, edgecolor=PAL["muted_gray"])

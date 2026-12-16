@@ -28,6 +28,10 @@ SCHEMA = {
         "source_type": {"enum": ["literature_based", "audio_derived"]},
         "sources_audio": {"type": "array", "items": {"type": "string"}},
         "generated_at": {"type": "string"},
+        # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N11; passata di
+        # Argon sulla 0.22.0, rilievo A13).
+        "skill_version": {"type": "string"},
+        "calc_revision": {"type": "string"},
         "notes_it": {"type": "string"},
         "spectral": {
             "type": "object",
@@ -148,10 +152,19 @@ def validate_profile(profile: dict) -> list[str]:
     anche i tipi dei campi numerici presenti, finiti e diversi da booleani,
     e di anno e tradizione."""
     errors: list[str] = []
+    if not isinstance(profile, dict):
+        return ["profilo diverso da un oggetto"]
     required_top = ["id", "title", "author", "year", "source_type", "spectral", "dynamic"]
     for field in required_top:
         if field not in profile:
             errors.append(f"manca campo obbligatorio: {field}")
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A13), i blocchi sono
+    # oggetti prima di leggerne le chiavi.
+    for blocco in ("spectral", "dynamic", "ecoacoustic", "density"):
+        if blocco in profile and not isinstance(profile[blocco], dict):
+            errors.append(f"{blocco} deve essere un oggetto")
+    if errors:
+        return errors
     if "spectral" in profile:
         spec = profile["spectral"]
         for f in ["centroid_hz_mean", "flatness_mean", "bands_pct"]:
@@ -224,24 +237,45 @@ def build_profile_from_audio(
 
     # v0.22.0, un indice indisponibile (None) resta fuori da media e
     # deviazione, come un file senza LUFS.
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A13), anche i valori non
+    # finiti restano fuori, e le bande seguono la stessa regola.
+    import math
+
+    def _validi(vals):
+        return [float(v) for v in vals
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)]
+
     def avg(vals):
-        vals = [v for v in vals if v is not None]
+        vals = _validi(vals)
         return round(float(np.mean(vals)), 3) if vals else None
 
     def std(vals):
-        vals = [v for v in vals if v is not None]
+        vals = _validi(vals)
         return round(float(np.std(vals)), 3) if vals else None
 
     merged_bands = {}
     if bands_list:
         for band in bands_list[0].keys():
-            merged_bands[band] = round(float(np.mean([b[band] for b in bands_list])), 2)
+            media = avg([b.get(band) for b in bands_list])
+            if media is not None:
+                merged_bands[band] = round(media, 2)
+
+    # L'anno è un intero; None, booleani e testi non numerici alzano
+    # ValueError, come un anno mancante nella validazione.
+    anno = metadata.get("year")
+    if isinstance(anno, bool) or anno is None:
+        anno = None
+    else:
+        try:
+            anno = int(anno)
+        except (TypeError, ValueError):
+            raise ValueError(f"anno del profilo non valido: {metadata.get('year')!r}") from None
 
     profile = {
         "id": output_name,
         "title": metadata.get("title", output_name),
         "author": metadata.get("author", ""),
-        "year": int(metadata.get("year", 0)) or None,
+        "year": anno,
         "tradition": metadata.get("tradition"),
         "source_type": "audio_derived",
         "sources_audio": [str(p) for p in audio_paths],

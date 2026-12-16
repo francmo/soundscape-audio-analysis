@@ -20,6 +20,22 @@ def format_duration(seconds: float) -> str:
     return str(datetime.timedelta(seconds=int(seconds)))
 
 
+def durata_totale(seconds: float) -> str:
+    """Durata di un corpus in secondi, minuti o ore, arrotondata al secondo.
+
+    v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-c, e passata di
+    Argon, rilievo A09). Una funzione sola per la copertina del PDF e il
+    prompt di sintesi; sotto il minuto i secondi, 59,6 s diventa 1 min."""
+    secondi = int(round(float(seconds)))
+    if secondi < 60:
+        return f"{secondi} s"
+    m = secondi // 60
+    h = m // 60
+    if h:
+        return f"{h}h {m % 60}min"
+    return f"{m} min"
+
+
 def safe_filename(s: str) -> str:
     """Versione sicura per filesystem."""
     keep = [c if (c.isalnum() or c in "_-. ") else "_" for c in s]

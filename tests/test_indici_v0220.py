@@ -453,8 +453,12 @@ def test_spettro_non_valido_indisponibile(monkeypatch, guasto):
 
     monkeypatch.setattr(em, "_compute_spectrogram", guasta)
     eco = em.ecoacoustic_summary_maad(_rumore(3 * SR), SR, extended=True)
-    assert all(v is None for v in _indici(eco)[:2] + _indici(eco)[4:])
+    # Passata di Argon sulla 0.22.0, rilievo A17, tutti gli indici, H compresa.
+    assert all(v is None for v in _indici(eco))
     assert "scikit-maad" in eco["unavailable_reason"]
+    if guasto == "negativo":
+        Sxx, fn = orig(_rumore(3 * SR), SR)
+        assert em._spettro_valido(-Sxx, fn) is False
 
 
 @pytest.mark.parametrize("funzione, indice", [
@@ -463,6 +467,7 @@ def test_spettro_non_valido_indisponibile(monkeypatch, guasto):
     ("bioacoustics_index", "BI"),
     ("acoustic_diversity_index", "ADI"),
     ("acoustic_eveness_index", "AEI"),
+    ("spectral_entropy", "H"),
 ])
 def test_un_ritorno_non_finito_alla_volta(monkeypatch, funzione, indice):
     """Rilievi W0211-R09-c e N13. Un ritorno non finito alla volta: l'indice
@@ -472,7 +477,8 @@ def test_un_ritorno_non_finito_alla_volta(monkeypatch, funzione, indice):
             "soundscape_index": lambda *a, **k: (float("nan"), 1.0, 1.0, 1.0),
             "bioacoustics_index": lambda *a, **k: float("inf"),
             "acoustic_diversity_index": lambda *a, **k: float("nan"),
-            "acoustic_eveness_index": lambda *a, **k: float("nan")}
+            "acoustic_eveness_index": lambda *a, **k: float("nan"),
+            "spectral_entropy": lambda *a, **k: (float("nan"), 0, 0, 0, 0, 0)}
     monkeypatch.setattr(mf, funzione, vere[funzione])
     eco = ecoacoustic_summary(_rumore(3 * SR), SR, extended=True, backend="maad")
     valori = {"ACI": eco["aci"], "NDSI": eco["ndsi"]["ndsi"], "BI": eco["bi"],
@@ -495,19 +501,21 @@ def test_commento_con_indisponibilita_parziale():
     assert "Indici ecoacustici non disponibili" not in testo
 
 
-def test_guardia_tutti_i_campi_sotto_due_finestre_e_sul_silenzio():
-    """Prova di guardia della stessa revisione (rilievo N13). Sotto due
-    finestre anche H temporale e le due energie di NDSI valgono None, e sul
-    silenzio digitale valgono zero; i nomi dei campi della 0.21.1 restano."""
-    corto = ecoacoustic_summary(_rumore(100), SR, extended=True, backend="legacy")
-    if "unavailable_reason" in corto:
-        assert corto["h_entropy"]["h_temporal"] is None
-        assert corto["ndsi"]["biophony_energy"] is None
-        assert corto["ndsi"]["anthropophony_energy"] is None
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_tutti_i_campi_sotto_due_finestre_e_sul_silenzio(backend):
+    """Passata di Argon sulla 0.22.0, rilievo A17 (era una falsa guardia, che
+    saltava le asserzioni nuove con una condizione). Sotto due finestre anche
+    H temporale e le due energie di NDSI valgono None, e sul silenzio
+    digitale valgono zero, nei due motori."""
+    corto = ecoacoustic_summary(_rumore(100), SR, extended=True, backend=backend)
+    assert corto["h_entropy"]["h_temporal"] is None
+    assert corto["ndsi"]["biophony_energy"] is None
+    assert corto["ndsi"]["anthropophony_energy"] is None
     zeri = ecoacoustic_summary(np.zeros(2 * SR, dtype=np.float32), SR, extended=True,
-                               backend="legacy")
+                               backend=backend)
     assert zeri["h_entropy"]["h_temporal"] == 0.0
     assert zeri["ndsi"]["biophony_energy"] == 0.0
+    assert zeri["ndsi"]["anthropophony_energy"] == 0.0
 
 
 
@@ -536,16 +544,25 @@ def test_guardia_passo_frazionario_stesse_bande_in_maad(monkeypatch):
     import math
     import maad.features as mf
     visti = []
-    orig = mf.acoustic_diversity_index
+    orig_adi, orig_aei = mf.acoustic_diversity_index, mf.acoustic_eveness_index
 
-    def adi(*a, **k):
-        visti.append(math.floor((k["fmax"] - k.get("fmin", 0)) / k["bin_step"]))
-        return orig(*a, **k)
+    def spia(orig):
+        def f(*a, **k):
+            visti.append(math.floor((k["fmax"] - k.get("fmin", 0)) / k["bin_step"]))
+            return orig(*a, **k)
+        return f
 
-    monkeypatch.setattr(mf, "acoustic_diversity_index", adi)
+    monkeypatch.setattr(mf, "acoustic_diversity_index", spia(orig_adi))
+    monkeypatch.setattr(mf, "acoustic_eveness_index", spia(orig_aei))
     from scripts.ecoacoustic_maad import compute_adi_aei
     res = compute_adi_aei(_rumore(3 * SR), SR, freq_step=625.2)
-    assert res["bands_count"] == 15 and visti == [15]
+    assert res["bands_count"] == 15 and visti == [15, 15]
+    # Passata di Argon sulla 0.22.0, rilievo A01, anche ADI e AEI e a 16 kHz,
+    # dove la frequenza massima di serie scende a Nyquist (8 bande).
+    visti.clear()
+    rumore16 = (np.random.default_rng(2).standard_normal(3 * 16000) * 0.1).astype(np.float32)
+    res = compute_adi_aei(rumore16, 16000)
+    assert res["bands_count"] == 8 and visti == [8, 8]
 
 
 def test_banda_residua_col_massimo_globale():
@@ -684,3 +701,51 @@ def test_ndsi_e_bi_del_legacy_fino_a_guadagno_1e_20(guadagno):
     basso = y * np.float32(guadagno)
     assert compute_bioacoustic_index(basso, SR) == compute_bioacoustic_index(y, SR)
     assert compute_ndsi(basso, SR)["ndsi"] == compute_ndsi(y, SR)["ndsi"]
+
+
+
+# ===========================================================================
+# Passata di Argon sulla 0.22.0 (lotto A0220): bin deboli ai guadagni
+# estremi, frequenza massima, commento con ADI e AEI, caveat col
+# classificatore (rilievi A02, A12, A14 e A16)
+# ===========================================================================
+
+def test_bi_coi_bin_deboli_uguale_a_guadagno_1e_20():
+    """Rilievo A02. Un tono e un rumore 100 dB sotto, nella banda del BI: a
+    guadagno 1e-20 il quadrato in singola precisione azzerava i bin del
+    rumore e il BI scendeva; con lo spettro riscalato resta uguale."""
+    from scripts.ecoacoustic import compute_bioacoustic_index
+    t = np.arange(5 * SR) / SR
+    y = (0.5 * np.sin(2 * np.pi * 4000 * t)
+         + 1e-5 * np.random.default_rng(2).standard_normal(t.size)).astype(np.float32)
+    assert compute_bioacoustic_index(y * np.float32(1e-20), SR) == compute_bioacoustic_index(y, SR)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+def test_guardia_frequenza_massima_meno_infinito_rifiutata(backend):
+    """Prova di guardia (rilievo A16). Con max_freq -inf la 0.21.1 alzava già
+    ValueError per un caso, perché -inf // passo vale NaN e int(NaN) alza
+    ValueError; dalla 0.22.0 il controllo è esplicito."""
+    with pytest.raises(ValueError):
+        _adi_del_motore(backend)(_rumore(3 * SR), SR, max_freq=float("-inf"))
+
+
+def test_commento_con_adi_indisponibile():
+    """Rilievo A12. Con i quattro indici di base misurati e ADI indisponibile
+    in modalità estesa il commento taceva ADI e motivo."""
+    from scripts.report_pdf import _eco_radar_commentary
+    eco = _eco_letto(adi_aei={"adi": None, "aei": 0.4},
+                     unavailable_reason="ritorno non finito di scikit-maad per ADI")
+    testo = _eco_radar_commentary(eco)
+    assert "ADI non disponibile" in testo and "scikit-maad per ADI" in testo
+
+
+def test_caveat_sull_acqua_col_classificatore_nel_testo():
+    """Rilievo A14. Il testo del caveat nel PDF leggeva la classe e ignorava
+    il classificatore che il caveat porta."""
+    from scripts.report_pdf import _testo_caveat_acqua
+    eco = {"ndsi": {"ndsi": 0.71, "caveat": {"type": "water_dominant_biophony_band",
+                                              "water_score": 0.4, "water_label": "Stream",
+                                              "biophony_animal_score": 0.02,
+                                              "classifier": "PANNs CNN14"}}}
+    assert "PANNs CNN14" in _testo_caveat_acqua(eco)

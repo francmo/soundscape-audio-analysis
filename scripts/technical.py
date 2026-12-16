@@ -208,12 +208,18 @@ def statistiche_native(
     """
     if data is not None:
         arr = np.asarray(data)
+        # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A03). Solo vettori e
+        # matrici frame per canali; un ingresso vuoto dà statistiche senza
+        # campioni, che i controlli dichiarano «non valutabile» senza una
+        # seconda lettura con ffmpeg.
+        if arr.ndim not in (1, 2):
+            raise ValueError(f"dati nativi con {arr.ndim} dimensioni, servono 1 o 2")
         if arr.ndim == 1:
             arr = arr[:, None]
         acc = _nuovo_accumulo(arr.shape[1])
         for a in range(0, arr.shape[0], NATIVO_BLOCCO_FRAME):
             _accumula_nativo(acc, arr[a:a + NATIVO_BLOCCO_FRAME], soglia)
-        return _statistiche_da_accumulo(acc, sr, soglia) if acc["frame"] else None
+        return _statistiche_da_accumulo(acc, sr, soglia)
     if path is None:
         return None
     if not check_binary("ffmpeg"):
@@ -362,17 +368,26 @@ def technical_summary(path: str | Path, y: np.ndarray, *,
             levels["sample_peak_native_dbfs"] = round(
                 20 * np.log10(nativi["peak"] + 1e-12), 2)
     else:
-        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievi N03 e N05). Il
-        # ripiego sul downmix lo dice in `source`, col motivo, e senza
-        # campioni l'esito è «non valutabile», al posto di un verdetto pulito.
-        origine = "downmix a 22050 Hz, lettura nativa non riuscita" + (
-            f" ({motivo})" if motivo else "")
-        clip = dict(detect_clipping(y), source=origine)
-        dc = dict(detect_dc_offset(y), source=origine)
-        if not np.size(y):
-            for blocco in (clip, dc):
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievi N03 e N05; passata
+        # di Argon, rilievi A03 e A04). Il ripiego sul downmix lo dice in
+        # `source` e porta il motivo in `fallback_reason`, che PDF e payload
+        # mostrano; senza campioni o con campioni non finiti l'esito è «non
+        # valutabile», al posto di un verdetto pulito.
+        origine = "downmix a 22050 Hz, lettura nativa non riuscita"
+        arr = np.asarray(y)
+        n_non_finiti = int(np.count_nonzero(~np.isfinite(arr))) if arr.size else 0
+        finiti = arr[np.isfinite(arr)] if n_non_finiti else arr
+        clip = dict(detect_clipping(finiti), source=origine)
+        dc = dict(detect_dc_offset(finiti), source=origine)
+        for blocco in (clip, dc):
+            if motivo:
+                blocco["fallback_reason"] = motivo
+            if not arr.size:
                 blocco["verdict"] = DIAGNOSI_NON_VALUTABILE
                 blocco["not_evaluable_reason"] = "nessun campione"
+            elif n_non_finiti:
+                blocco["verdict"] = DIAGNOSI_NON_VALUTABILE
+                blocco["not_evaluable_reason"] = f"{n_non_finiti} campioni non finiti nel downmix"
     return {
         "levels": levels,
         "lufs": lufs,

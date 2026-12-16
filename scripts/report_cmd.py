@@ -98,10 +98,20 @@ def motivo_summary_non_valido(data, audio_path: Path | None = None,
     if sem.get("backend") != config.SEMANTIC_BACKEND:
         return (f"backend semantico {sem.get('backend') or 'non dichiarato'} "
                 f"contro {config.SEMANTIC_BACKEND}")
-    if not isinstance(meta.get("filename"), str) or not _numero(meta.get("duration_s")):
+    if not isinstance(meta.get("filename"), str) or not _numero(meta.get("duration_s")) \
+            or meta["duration_s"] < 0:
         return "metadati senza nome del file o durata"
     if audio_path is not None and meta["filename"] != Path(audio_path).name:
         return f"summary di {meta['filename']}, non di {Path(audio_path).name}"
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A08). Con una cartella
+    # di uscita condivisa, un omonimo di un'altra cartella: il percorso nel
+    # summary, quando c'è, deve essere quello dell'audio.
+    if audio_path is not None and isinstance(meta.get("path"), str):
+        try:
+            if Path(meta["path"]).resolve() != Path(audio_path).resolve():
+                return f"summary di {meta['path']}, non di {audio_path}"
+        except OSError:
+            return "percorso del summary non risolvibile"
     if not isinstance(tech.get("levels"), dict) or not isinstance(tech.get("lufs"), dict):
         return "blocco technical senza levels o lufs"
     bande = spec.get("bands_schafer")
@@ -109,9 +119,17 @@ def motivo_summary_non_valido(data, audio_path: Path | None = None,
         return "blocco spectral senza bande di Schafer"
     if not isinstance(spec.get("timbre"), dict):
         return "blocco spectral senza timbre"
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A07), sotto-blocchi
+    # degli indici e vocabolari coi tipi giusti.
+    for chiave in ("ndsi", "h_entropy"):
+        if chiave in eco and not isinstance(eco[chiave], dict):
+            return f"blocco ecoacoustic con {chiave} di tipo errato"
+    vocabolari = clap.get("custom_vocabularies")
+    if vocabolari is not None and not isinstance(vocabolari, list):
+        return "vocabolari CLAP aggiuntivi di tipo errato"
     nel_summary = sorted(
         str((v or {}).get("content_sha256", "")) if isinstance(v, dict) else ""
-        for v in (clap.get("custom_vocabularies") or []))
+        for v in (vocabolari or []))
     if nel_summary != sorted(impronte_vocab or []):
         return "vocabolari CLAP aggiuntivi diversi da quelli richiesti"
     return None
@@ -157,9 +175,9 @@ def _summary_cache_valid(audio_path: Path, summary_path: Path,
         return False
     try:
         data = load_json(summary_path)
-    except Exception:
-        return False
-    motivo = motivo_summary_non_valido(data, audio_path, impronte_vocab)
+        motivo = motivo_summary_non_valido(data, audio_path, impronte_vocab)
+    except Exception as exc:  # noqa: BLE001 - v0.22.0 (rilievo A07 di Argon)
+        motivo = f"summary non controllabile ({type(exc).__name__})"
     if motivo:
         click.echo(click.style(f"  cache invalidata: {motivo}", fg="yellow"))
         return False
@@ -192,6 +210,23 @@ def _require_confirm(n_files: int, total_duration_s: float, yes: bool) -> bool:
     return click.confirm("Procedere con l'elaborazione?", default=False)
 
 
+def _ferma_su_collisioni(audio_paths: list[Path]) -> None:
+    """Ferma il report quando due file danno lo stesso nome di uscita.
+
+    v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-b; passata di
+    Argon, rilievo A08). Il confronto ignora maiuscole e minuscole, perché
+    sul file system di serie di macOS «Brano» e «brano» sono lo stesso
+    file, e avviene prima della stima delle durate e della conferma."""
+    per_base: dict[str, list[str]] = {}
+    for audio in audio_paths:
+        per_base.setdefault(safe_filename(audio.stem).casefold(), []).append(audio.name)
+    collisioni = {b: nomi for b, nomi in per_base.items() if len(nomi) > 1}
+    if collisioni:
+        elenco = "; ".join(f"{', '.join(n)} -> {b}_summary.json" for b, n in collisioni.items())
+        raise click.ClickException(
+            "File con lo stesso nome di uscita, da rinominare prima del report: " + elenco)
+
+
 def _run_or_reuse_analyze(
     audio_paths: list[Path],
     output_dir: Path,
@@ -214,14 +249,7 @@ def _run_or_reuse_analyze(
     # lo stesso nome di uscita (brano.wav e brano.mp3, «a b.wav» e
     # «a_b.wav») scrivevano lo stesso summary; il report si ferma prima
     # dell'analisi e li elenca.
-    per_base: dict[str, list[str]] = {}
-    for audio in audio_paths:
-        per_base.setdefault(safe_filename(audio.stem), []).append(audio.name)
-    collisioni = {b: nomi for b, nomi in per_base.items() if len(nomi) > 1}
-    if collisioni:
-        elenco = "; ".join(f"{', '.join(n)} -> {b}_summary.json" for b, n in collisioni.items())
-        raise click.ClickException(
-            "File con lo stesso nome di uscita, da rinominare prima del report: " + elenco)
+    _ferma_su_collisioni(audio_paths)
     for i, audio in enumerate(audio_paths, 1):
         base = safe_filename(audio.stem)
         expected_summary = output_dir / f"{base}_summary.json"
@@ -272,11 +300,18 @@ def _run_or_reuse_analyze(
                     falliti.append({"file": audio.name, "errore": motivo})
                 else:
                     riusciti.append((audio, Path(summary_json)))
-            # v0.19.3 (C4): tempo totale per file nel log del corpus.
-            click.echo(click.style(
-                f"  completato in {time.perf_counter() - t_file:.0f}s",
-                fg="green",
-            ))
+            # v0.19.3 (C4): tempo totale per file nel log del corpus. v0.22.0
+            # (passata di Argon sulla 0.22.0, rilievo A07), in rosso quando il
+            # summary resta fuori dal report.
+            if falliti and falliti[-1]["file"] == audio.name:
+                click.echo(click.style(
+                    f"  scartato dopo {time.perf_counter() - t_file:.0f}s: "
+                    f"{falliti[-1]['errore']}", fg="red"))
+            else:
+                click.echo(click.style(
+                    f"  completato in {time.perf_counter() - t_file:.0f}s",
+                    fg="green",
+                ))
         except Exception as e:
             click.echo(click.style(
                 f"  ERRORE su {audio.name}: {e}", fg="red"
@@ -311,6 +346,7 @@ def run_corpus_report(
 
     # 1. Scansione
     audio_paths = _iter_audio_paths(folder)
+    _ferma_su_collisioni(audio_paths)
     if not audio_paths:
         raise click.ClickException(
             f"Nessun file audio trovato in {folder} (estensioni accettate: {AUDIO_EXT})"

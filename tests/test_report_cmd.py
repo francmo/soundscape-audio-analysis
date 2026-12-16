@@ -73,7 +73,12 @@ def test_summary_cache_invalid_on_version_mismatch(tmp_path):
     audio = tmp_path / "file.wav"
     audio.write_bytes(b"x")
     summary = tmp_path / "file_summary.json"
-    summary.write_text(json.dumps({"version": "0.18.0"}))
+    # Passata di Argon sulla 0.22.0, rilievi A17 e A18, da un summary valido
+    # con la sola versione minore cambiata e la revisione del calcolo
+    # corrente, così la prova cade togliendo il controllo della minor
+    # (verificato con un mutante).
+    from scripts import config
+    summary.write_text(json.dumps(summary_completo("0.18.0", config.REVISIONE_CALCOLO)))
     import time, os
     time.sleep(0.01)
     os.utime(summary, None)

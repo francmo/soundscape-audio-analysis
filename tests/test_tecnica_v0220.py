@@ -229,7 +229,9 @@ def test_flusso_troncato_ed_errori_di_ffmpeg(tmp_path, monkeypatch):
     monkeypatch.setattr(technical.subprocess, "Popen", non_parte)
     y, _ = load_audio_mono(path)
     tech = technical_summary(path, y, canali=2, sr_nativo=SR_NATIVO)
-    assert "avvio di ffmpeg non riuscito" in tech["clipping"]["source"]
+    # Dalla passata di Argon sulla 0.22.0 (rilievo A04) il motivo sta in un
+    # campo suo, `fallback_reason`.
+    assert "avvio di ffmpeg non riuscito" in tech["clipping"]["fallback_reason"]
     assert "downmix" in tech["dc_offset"]["source"]
 
 
@@ -345,3 +347,89 @@ def test_pdf_dal_summary_riletto_con_i_null(tmp_path):
         from pypdf import PdfReader
         testo = "".join(p.extract_text() for p in PdfReader(out).pages)
         assert "-inf" not in testo
+
+
+# --- Passata di Argon sulla 0.22.0 (lotto A0220), prove nuove ---------------
+
+def test_ripiego_con_campioni_non_finiti_non_valutabile(tmp_path, monkeypatch):
+    """Rilievo A03. Con la lettura nativa fallita e un NaN nel downmix il
+    ripiego dava clipping «assente» e DC «ok»."""
+    from scripts import technical
+    vero = technical.subprocess.Popen
+
+    def non_parte(cmd, *a, **k):
+        if "f32le" not in cmd:
+            return vero(cmd, *a, **k)
+        raise OSError("eseguibile mancante")
+    monkeypatch.setattr(technical.subprocess, "Popen", non_parte)
+    path = _stereo_tosato(tmp_path)
+    y, _ = load_audio_mono(path)
+    y = y.copy()
+    y[100] = np.nan
+    tech = technical_summary(path, y, canali=2, sr_nativo=SR_NATIVO)
+    assert tech["clipping"]["verdict"] == "non valutabile"
+    assert tech["dc_offset"]["verdict"] == "non valutabile"
+    assert "avvio di ffmpeg" in tech["clipping"]["fallback_reason"]
+
+
+def test_dati_nativi_vuoti_e_di_tre_dimensioni():
+    """Rilievo A03. Un ingresso vuoto dava None e una seconda lettura con
+    ffmpeg; tre dimensioni cadevano a metà calcolo."""
+    from scripts.technical import clipping_nativo, statistiche_native
+    nat = statistiche_native(data=np.zeros((0, 2), dtype=np.float32), sr=SR_NATIVO)
+    assert nat["frames"] == 0
+    assert clipping_nativo(nat)["verdict"] == "non valutabile"
+    with pytest.raises(ValueError):
+        statistiche_native(data=np.zeros((2, 2, 2), dtype=np.float32), sr=SR_NATIVO)
+
+
+def test_pdf_e_payload_col_motivo_del_ripiego(tmp_path, monkeypatch):
+    """Rilievo A04. Il motivo del ripiego stava solo in `source` e il PDF lo
+    perdeva; il payload non portava i motivi né l'origine del DC."""
+    from scripts import technical
+    from scripts.agent_payload import build_agent_payload
+    from scripts.report_pdf import _build_diagnosi_table
+    vero = technical.subprocess.Popen
+
+    def non_parte(cmd, *a, **k):
+        if "f32le" not in cmd:
+            return vero(cmd, *a, **k)
+        raise OSError("eseguibile mancante")
+    monkeypatch.setattr(technical.subprocess, "Popen", non_parte)
+    path = _stereo_tosato(tmp_path)
+    y, _ = load_audio_mono(path)
+    tech = technical_summary(path, y, canali=2, sr_nativo=SR_NATIVO)
+    styles = report_styles.build_styles(report_styles.register_fonts())
+    celle = _build_diagnosi_table(tech, {}, styles)._cellvalues
+    clipping = next(str(r[2]) for r in celle if "Clipping" in str(r[0]))
+    assert "avvio di ffmpeg non riuscito" in clipping
+    payload = build_agent_payload({"technical": tech, "metadata": {"filename": "x.wav"}}, "")
+    assert "avvio di ffmpeg" in payload["technical"]["clipping_fallback_reason"]
+    assert "downmix" in payload["technical"]["dc_offset_source"]
+    assert "sample_peak_native_dbfs" in payload["technical"]
+
+
+def test_pdf_coi_null_nel_precheck_nell_hum_e_nella_semantica(tmp_path):
+    """Rilievo A10. Precheck con LUFS non finito, picchi dell'hum e quote
+    semantiche null facevano cadere la formattazione del PDF."""
+    from scripts import report_pdf, serialization
+    summary = {"version": "0.22.0", "metadata": {"filename": "x.wav", "duration_s": 2.0},
+               "technical": {"levels": {}, "lufs": {}, "clipping": {}, "dc_offset": {}},
+               "hum": {"peaks": [{"target_hz": 50, "found_hz": None, "magnitude_db": None,
+                                  "ratio_db": None, "verdict": "assente"}],
+                       "bin_hz": None},
+               "spectral": {"bands_schafer": {}, "timbre": {}, "onsets": {}, "hifi_lofi": {}},
+               "ecoacoustic": {},
+               "semantic": {"enabled": True,
+                            "precheck": {"requires_normalization": True, "lufs": float("-inf"),
+                                         "threshold_lufs": -45, "gain_db": float("inf")},
+                            "classifier": {"model_name": "PANNs", "top_global": [],
+                                           "top_dominant_frames": [{"name": "Rain", "pct": None}],
+                                           "timeline": [{"t_start_s": None, "t_end_s": None,
+                                                         "top": []}]}},
+               "clap": {"enabled": False}}
+    riletto = json.loads(serialization.dumps(summary))
+    out = tmp_path / "null.pdf"
+    report_pdf.build_report(summary=riletto, output_path=out, rank_grm=[], agent_text="",
+                            plot_paths={})
+    assert out.stat().st_size > 1000

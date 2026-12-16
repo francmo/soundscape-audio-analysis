@@ -252,6 +252,11 @@ def build_agent_payload(summary: dict, narrative_md: str) -> dict:
             # delle due diagnosi e picco del file, distinto da quello di analisi.
             "clipping_source": tech.get("clipping", {}).get("source"),
             "dc_offset_source": tech.get("dc_offset", {}).get("source"),
+            # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A04), motivi del
+            # ripiego e dell'esito «non valutabile».
+            "clipping_fallback_reason": tech.get("clipping", {}).get("fallback_reason"),
+            "clipping_not_evaluable_reason": tech.get("clipping", {}).get("not_evaluable_reason"),
+            "dc_offset_not_evaluable_reason": tech.get("dc_offset", {}).get("not_evaluable_reason"),
             "sample_peak_native_dbfs": tech.get("levels", {}).get("sample_peak_native_dbfs"),
             "hum_overall": hum.get("overall_verdict", "n.d."),
         },

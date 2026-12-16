@@ -143,12 +143,9 @@ def build_synth_prompt(
     """Compone il prompt completo a partire dal template e dai placeholder."""
     template = template_path.read_text(encoding="utf-8")
 
-    def _fmt_duration(s: float) -> str:
-        m = int(s) // 60
-        h = m // 60
-        if h:
-            return f"{h}h {m % 60}min"
-        return f"{m} min"
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A09). La stessa durata
+    # della copertina del PDF; un corpus di 7 s usciva «0 min» nel prompt.
+    from .utils import durata_totale as _fmt_duration
 
     payload_list = "\n".join(
         f"  {i + 1}. {p}" for i, p in enumerate(file_payload_paths)

@@ -1026,7 +1026,13 @@ def enrich_cmd(annotation_path: Path, summary_path: Path, out_path: Path | None)
     import json
     from . import interchange, serialization, load_annotation
 
-    summary = serialization.load(summary_path)
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A11), anche un summary
+    # illeggibile esce con un messaggio e codice 1.
+    try:
+        summary = serialization.load(summary_path)
+    except (OSError, ValueError) as exc:
+        click.echo(click.style(f"summary.json illeggibile: {exc}", fg="red"), err=True)
+        sys.exit(1)
     if not isinstance(summary, dict):
         click.echo(click.style(f"summary.json malformato: {summary_path}", fg="red"), err=True)
         sys.exit(1)
@@ -1040,7 +1046,7 @@ def enrich_cmd(annotation_path: Path, summary_path: Path, out_path: Path | None)
             engine_version=summary.get("version"),
             summary_ref=summary_path.name,
         )
-    except (load_annotation.AnnotationSchemaError, json.JSONDecodeError) as exc:
+    except (load_annotation.AnnotationSchemaError, json.JSONDecodeError, OSError) as exc:
         click.echo(click.style(f"Annotazione non arricchita: {exc}", fg="red"), err=True)
         sys.exit(1)
     click.echo(click.style(f"Annotazione arricchita (analysis v1.2): {out}", fg="green", bold=True))

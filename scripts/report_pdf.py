@@ -141,6 +141,10 @@ def _build_diagnosi_table(tech: dict, hum: dict, styles) -> Table:
         testo = _esc(str(blocco.get("verdict", "")))
         if "downmix" in str(blocco.get("source", "")):
             testo += ", misura sul downmix"
+            # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A04), col motivo
+            # del ripiego.
+            if blocco.get("fallback_reason"):
+                testo += f" ({_esc(str(blocco['fallback_reason']))})"
         if blocco.get("not_evaluable_reason"):
             testo += f" ({_esc(str(blocco['not_evaluable_reason']))})"
         return testo
@@ -159,7 +163,8 @@ def _hum_row(hum: dict, target: int) -> str:
         if p["target_hz"] == target:
             # Fix v0.2: niente prefisso manuale, il format {:+.1f} produce già
             # il segno. Evita il bug +-3.0 dB quando ratio_db è negativo.
-            return f"{p['ratio_db']:+.1f} dB vs baseline locale"
+            # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A10), con _fmt.
+            return _fmt(p.get("ratio_db"), "{:+.1f} dB vs baseline locale")
     return "n.d."
 
 
@@ -230,9 +235,12 @@ def _testo_caveat_acqua(eco: dict | None) -> str:
     # vincente dal caveat; i summary precedenti, senza classe, dicono «classi
     # idriche», perché il punteggio è il massimo fra quelle classi.
     classe = caveat.get("water_label") or "classi idriche"
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A14), anche il
+    # classificatore che ha dato il punteggio.
+    modello = f", {caveat['classifier']}" if caveat.get("classifier") else ""
     return _esc(
         f"banda 2-8 kHz dominata dall'acqua ({classe} {acqua:.2f} contro "
-        f"biofonia animale {bio:.2f}), il valore riflette energia idrica"
+        f"biofonia animale {bio:.2f}{modello}), il valore riflette energia idrica"
     )
 
 
@@ -288,12 +296,21 @@ def _build_semantic_block(semantic: dict, styles) -> list:
     model_label = classifier.get("model_name") or "classificatore"
     device_label = classifier.get("device") or ""
 
-    if precheck.get("requires_normalization"):
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A10). Con un LUFS non
+    # finito il summary porta None e il messaggio formattato cadeva; senza i
+    # tre numeri il riquadro dice la sola normalizzazione.
+    numeri = [precheck.get("lufs"), precheck.get("threshold_lufs", -45),
+              precheck.get("gain_db", 0)]
+    if precheck.get("requires_normalization") and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) for v in numeri):
         msg = MESSAGGI_SISTEMA["yamnet_precheck_applicato"].format(
-            lufs=precheck.get("lufs", 0),
-            threshold=precheck.get("threshold_lufs", -45),
-            gain=precheck.get("gain_db", 0),
+            lufs=numeri[0], threshold=numeri[1], gain=numeri[2],
         )
+        story.append(report_styles.box_accent("Pre-check LUFS", msg, styles))
+        story.append(Spacer(1, 6))
+    elif precheck.get("requires_normalization"):
+        msg = ("Pre-check LUFS: applicata una normalizzazione temporanea in memoria "
+               "per la classificazione semantica; livello del file non misurabile.")
         story.append(report_styles.box_accent("Pre-check LUFS", msg, styles))
         story.append(Spacer(1, 6))
 
@@ -319,7 +336,7 @@ def _build_semantic_block(semantic: dict, styles) -> list:
         story.append(Paragraph("<b>Categorie più frequentemente dominanti</b>", styles["body"]))
         rows = [["Categoria", "Frame dominanti"]]
         for cat in top_dom:
-            rows.append([_esc(cat["name"]), f"{cat['pct']:.1f}%"])
+            rows.append([_esc(cat["name"]), _fmt(cat.get("pct"), "{:.1f}%")])
         story.append(report_styles.styled_table(rows, [110 * mm, 40 * mm], styles))
 
     # v0.19.0 (addendum ROADMAP 19/06): timeline per segmento in forma
@@ -332,8 +349,8 @@ def _build_semantic_block(semantic: dict, styles) -> list:
         from collections import Counter
         merged = _merge_panns_timeline(timeline)
         max_rows = 40
-        seg_len = (float(timeline[0].get("t_end_s", 0))
-                   - float(timeline[0].get("t_start_s", 0)))
+        seg_len = (float(timeline[0].get("t_end_s") or 0)
+                   - float(timeline[0].get("t_start_s") or 0))
         story.append(Spacer(1, 8))
         story.append(Paragraph(
             "<b>Timeline per segmento (citabile)</b>", styles["body"]))
@@ -407,14 +424,16 @@ def _build_confronto_grm_block(rank: list[dict], styles) -> list:
         # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-N11-b). Un
         # profilo derivato dall'audio con un'altra revisione del calcolo è
         # segnato nella sua riga, anche fuori dal primo posto.
-        fonte = r.get("source_type", "")
+        # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A15), fonte anche
+        # senza tipo e passata da _esc, come i testi dei profili.
+        fonte = str(r.get("source_type") or "")
         if r.get("profile_stale"):
             fonte += ", revisione superata"
         rows.append([
             _esc(str(r.get("profile_title") or r.get("profile_id"))),
             _esc(str(r.get("profile_author") or "")),
             _fmt(r.get("cosine_distance"), "{:.3f}"),
-            fonte,
+            _esc(fonte),
         ])
     story.append(report_styles.styled_table(rows, [70 * mm, 50 * mm, 25 * mm, 30 * mm], styles))
     if any(r.get("source_type") == "literature_based" for r in rank[:6]):
@@ -1011,9 +1030,9 @@ def _build_hum_block(hum: dict, styles) -> list:
     for p in hum.get("peaks", []):
         rows.append([
             str(p["target_hz"]),
-            f"{p['found_hz']:.1f}",
-            f"{p['magnitude_db']:+.2f}",
-            f"{p['ratio_db']:+.2f} dB",
+            _fmt(p.get("found_hz"), "{:.1f}"),
+            _fmt(p.get("magnitude_db"), "{:+.2f}"),
+            _fmt(p.get("ratio_db"), "{:+.2f} dB"),
             p["verdict"],
         ])
     story.append(report_styles.styled_table(rows, [25 * mm, 30 * mm, 35 * mm, 45 * mm, 30 * mm], styles))
@@ -1022,7 +1041,7 @@ def _build_hum_block(hum: dict, styles) -> list:
         f"Verdetto complessivo: <b>{hum.get('overall_verdict', 'n.d.')}</b>. "
         f"Baseline locale calcolata come mediana nelle bande "
         f"{', '.join([f'{lo}-{hi} Hz' for lo, hi in hum.get('baseline_bands', [])])}. "
-        f"Risoluzione FFT: {hum.get('bin_hz', 0):.2f} Hz per bin.",
+        f"Risoluzione FFT: {_fmt(hum.get('bin_hz'), '{:.2f}')} Hz per bin.",
         styles["caption"],
     ))
     # v0.5.1: contesto musicale per evitare letture errate dei picchi
@@ -1055,6 +1074,11 @@ def _eco_radar_commentary(eco: dict) -> str:
     # nessun indice misurato, il blocco è indisponibile; alcuni, si nominano
     # quelli che mancano.
     nomi = {"NDSI": ndsi_v, "entropia": h_total, "BI": bi_v, "ACI": aci_v}
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A12). In modalità estesa
+    # contano anche ADI e AEI.
+    if isinstance(eco.get("adi_aei"), dict):
+        nomi["ADI"] = _numero_finito(eco["adi_aei"].get("adi"))
+        nomi["AEI"] = _numero_finito(eco["adi_aei"].get("aei"))
     mancanti = [n for n, v in nomi.items() if v is None]
     if len(mancanti) == len(nomi):
         testo = "Indici ecoacustici non disponibili"
@@ -1865,15 +1889,10 @@ def _on_corpus_cover(canvas, doc):
 
 
 def _fmt_total_duration(seconds: float) -> str:
-    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-c), sotto il
-    # minuto i secondi, che un corpus breve perdeva in «0 min».
-    if seconds < 60:
-        return f"{seconds:.0f} s"
-    m = int(seconds) // 60
-    h = m // 60
-    if h:
-        return f"{h}h {m % 60}min"
-    return f"{m} min"
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A09), la stessa funzione
+    # del prompt di sintesi.
+    from .utils import durata_totale
+    return durata_totale(seconds)
 
 
 def build_corpus_report(
@@ -1900,6 +1919,11 @@ def build_corpus_report(
         synth_note: nota aggiuntiva da mostrare nella sezione sintesi
             (es. path del prompt salvato).
     """
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A10), summary normalizzati
+    # come il JSON, così anche i dati passati in memoria hanno None al posto dei
+    # valori non finiti.
+    from .serialization import valori_finiti
+    summaries = [valori_finiti(x) for x in summaries]
     fonts = report_styles.register_fonts()
     styles = report_styles.build_styles(fonts)
 

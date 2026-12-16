@@ -254,7 +254,7 @@ def test_radar_di_corpus_estremi_sui_soli_valori_misurati(tmp_path, monkeypatch)
                  for n, aci in (("a", 100.0), ("b", 200.0), ("c", None))]
     cp.plot_ecoacoustic_radar(cp.extract_entries(summaries), tmp_path / "radar.png")
     assert [t[0] for t in tracciati] == pytest.approx([0.0, 1.0, 0.5])
-    assert "non disponibili" in titoli[-1]
+    assert "1 valore non disponibile" in titoli[-1]
 
 
 @pytest.mark.parametrize("alpha", [0.0, 1.0, float("inf"), float("nan"), "x"])
@@ -356,3 +356,167 @@ def test_payload_ridotto_maschera_il_nome_del_file(tmp_path):
     finally:
         if out != payload:
             out.unlink(missing_ok=True)
+
+
+# ===========================================================================
+# Passata di Argon sulla 0.22.0 (lotto A0220): grafici, cache, collisioni,
+# durata, annotazione, profili, tabulate (rilievi A05-A09, A11, A13, A15,
+# A17 e A21)
+# ===========================================================================
+
+def test_heatmap_scrive_nd_per_una_quota_mancante(tmp_path, monkeypatch):
+    """Rilievo A05. Una quota null diventava NaN e la cella scriveva «nan»
+    bianco su bianco."""
+    import matplotlib.axes
+    from scripts import comparison_plots as cp
+    testi = []
+    orig = matplotlib.axes.Axes.text
+
+    def cattura(self, x, y, s, *a, **k):
+        testi.append((s, k.get("color")))
+        return orig(self, x, y, s, *a, **k)
+
+    monkeypatch.setattr(matplotlib.axes.Axes, "text", cattura)
+    summaries = [{"metadata": {"filename": "a.wav"}, "spectral": {"bands_schafer": {
+        "Mid": {"energy_pct": None}, "Bass": {"energy_pct": 40.0}}}}]
+    cp.plot_schafer_heatmap(cp.extract_entries(summaries), tmp_path / "h.png")
+    assert ("n.d.", cp.FG_ON_LIGHT) in testi
+    assert not any(t == "nan" for t, _ in testi)
+
+
+def test_radar_di_corpus_con_ndsi_non_numerico(tmp_path):
+    """Rilievo A06. Uno NDSI booleano passava come 1 e una stringa faceva
+    cadere il radar prima della normalizzazione."""
+    from scripts import comparison_plots as cp
+    summaries = [{"metadata": {"filename": f"{n}.wav"},
+                  "ecoacoustic": {"aci": 100.0, "bi": 10.0, "bi_unit": "dB·kHz",
+                                  "ndsi": {"ndsi": v}, "h_entropy": {"h_total": 0.5}}}
+                 for n, v in (("a", True), ("b", "n.d."), ("c", 0.2))]
+    assert cp.plot_ecoacoustic_radar(cp.extract_entries(summaries), tmp_path / "r.png").exists()
+
+
+def test_cache_con_vocabolari_di_tipo_errato_e_percorso_diverso(tmp_path):
+    """Rilievi A07 e A08. Un intero in custom_vocabularies faceva cadere il
+    comando, e con una cartella di uscita condivisa un omonimo di un'altra
+    cartella passava la cache."""
+    audio, summary = _summary_recente(tmp_path, _summary_completo(
+        clap={"enabled": True, "custom_vocabularies": 3}))
+    assert not rc._summary_cache_valid(audio, summary)
+    altro = tmp_path / "altra" / "file.wav"
+    altro.parent.mkdir()
+    altro.write_bytes(b"x")
+    audio, summary = _summary_recente(tmp_path, _summary_completo(
+        metadata={"filename": "file.wav", "duration_s": 3.0, "path": str(altro)}))
+    assert not rc._summary_cache_valid(audio, summary)
+
+
+def test_collisione_ignorando_le_maiuscole(tmp_path, monkeypatch):
+    """Rilievo A08. «Brano» e «brano» sono lo stesso file sul file system di
+    serie di macOS e passavano il controllo; il controllo ora sta prima
+    della stima e della conferma."""
+    import click
+    from scripts import cli
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    shutil.copy(FIXTURES_DIR / "pink_noise.wav", corpus / "Brano.wav")
+    shutil.copy(FIXTURES_DIR / "pink_noise.wav", corpus / "brano.flac")
+    monkeypatch.setattr(rc, "_estimate_duration_s",
+                        lambda p: (_ for _ in ()).throw(AssertionError("stima eseguita")))
+    with pytest.raises(click.ClickException, match="stesso nome di uscita"):
+        rc.run_corpus_report(folder=corpus, output_dir=tmp_path / "out", corpus_title="Prova",
+                             rerun=True, yes=True, model="opus", no_synth=True)
+
+
+def test_durata_del_corpus_uguale_in_copertina_e_nel_prompt():
+    """Rilievo A09. La copertina diceva 7 s e il prompt di sintesi 0 min;
+    59,6 s usciva 60 s."""
+    from scripts.utils import durata_totale
+    assert durata_totale(7.0) == "7 s" and durata_totale(59.6) == "1 min"
+    import inspect
+    from scripts import report_pdf, report_synthesizer
+    assert "durata_totale" in inspect.getsource(report_synthesizer.build_synth_prompt)
+    assert report_pdf._fmt_total_duration(7.0) == "7 s"
+
+
+def test_enrich_annotazione_con_audio_non_oggetto_e_provvisorio_tolto(tmp_path, monkeypatch):
+    """Rilievo A11. Un blocco audio diverso da un oggetto alzava TypeError dal
+    validatore, e un errore di scrittura lasciava il file provvisorio."""
+    import os
+    from scripts.interchange import enrich_annotation_file
+    from scripts.load_annotation import AnnotationSchemaError
+    base = {"schemaVersion": "1.0", "id": "x", "audio": 3,
+            "metadata": {"language": "it", "startedAt": "2026-12-16T19:00:00Z"},
+            "annotations": []}
+    ann = tmp_path / "a.annotation.json"
+    ann.write_text(json.dumps(base), encoding="utf-8")
+    with pytest.raises(AnnotationSchemaError, match="audio"):
+        enrich_annotation_file(ann, {"version": "0.22.0"})
+    base["audio"] = {"filename": "x.wav", "durationSeconds": 1.0, "sampleRate": 22050,
+                     "channels": 1}
+    ann.write_text(json.dumps(base), encoding="utf-8")
+
+    def rotto(*a, **k):
+        raise OSError("disco pieno")
+    monkeypatch.setattr(os, "replace", rotto)
+    with pytest.raises(OSError):
+        enrich_annotation_file(ann, {"version": "0.22.0"})
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.annotation.json"]
+
+
+def test_enrich_tiene_gli_scalari_numpy_e_il_ripiego_del_punteggio():
+    """Rilievo A11. Gli scalari numpy restavano fuori dai campi numerici, e un
+    punteggio presente a None saltava il ripiego su similarity."""
+    import numpy as np
+    from scripts.interchange import build_analysis_block
+    blocco = build_analysis_block({
+        "technical": {"levels": {"peak_dbfs": np.float32(-3.5)}, "lufs": {}},
+        "clap": {"top_global": [{"label": "mare", "score": None, "similarity": 0.4}]}})
+    assert blocco["levels"]["peakDb"] == pytest.approx(-3.5)
+    assert blocco["tags"] == [{"label": "mare", "score": 0.4, "source": "clap"}]
+
+
+def test_profilo_con_valori_non_finiti_e_anni_non_validi(tmp_path, monkeypatch):
+    """Rilievo A13. Un NaN contaminava media e bande, un anno None alzava
+    TypeError e un booleano diventava l'anno 1."""
+    from scripts import profiles
+    monkeypatch.setattr(config, "PROFILES_DIR", tmp_path)
+    import scripts.profiles as pr
+    originale = pr.build_profile_from_audio
+
+    with pytest.raises(ValueError, match="anno"):
+        originale([str(FIXTURES_DIR / "pink_noise.wav")], "x", {"title": "X", "year": "duemila"})
+    with pytest.raises(ValueError):
+        originale([str(FIXTURES_DIR / "pink_noise.wav")], "x", {"title": "X", "year": True})
+    assert profiles.validate_profile({"id": "x", "title": "X", "author": "A", "year": 2000,
+                                      "source_type": "audio_derived", "spectral": 3,
+                                      "dynamic": {}}) == ["spectral deve essere un oggetto"]
+
+
+def test_tabella_grm_con_fonte_mancante_e_testo_da_proteggere():
+    """Rilievo A15. Una fonte None con la revisione superata alzava TypeError,
+    e fonte e narrativa arrivavano a ReportLab senza escaping."""
+    from scripts import report_pdf, report_styles
+    styles = report_styles.build_styles(report_styles.register_fonts())
+    rank = [{"profile_title": "A", "profile_author": "x", "cosine_distance": 0.1,
+             "source_type": None, "profile_stale": "superata", "narrative_it": "a < b & c"}]
+    blocco = report_pdf._build_confronto_grm_block(rank, styles)
+    assert "revisione superata" in str(blocco[0]._cellvalues)
+
+
+def test_tabulate_con_un_blocco_interno_malformato(tmp_path, capsys):
+    """Rilievo A21. Un blocco interno malformato fermava tabulate; ora il
+    summary è illeggibile e dichiarato, e il punteggio CLAP nullo resta."""
+    import csv
+    from scripts.corpus_csv import run_tabulate
+    cartella = tmp_path / "corpus" / "g"
+    cartella.mkdir(parents=True)
+    base = {"version": skill_version(), "calc_revision": config.REVISIONE_CALCOLO,
+            "metadata": {"duration_s": 3.0}, "technical": {}, "spectral": {},
+            "ecoacoustic": {"backend_used": "legacy"}, "semantic": {},
+            "clap": {"top_global": [{"prompt": "pioggia", "score": 0.0}]}}
+    (cartella / "a_summary.json").write_text(json.dumps(base), encoding="utf-8")
+    (cartella / "b_summary.json").write_text(json.dumps(dict(base, technical=123)), encoding="utf-8")
+    out = run_tabulate(tmp_path / "corpus", group_by_parent=True)
+    campioni = list(csv.DictReader(open(out["campioni"], encoding="utf-8")))
+    assert [r["clap_score"] for r in campioni] == ["0.0"]
+    assert "illeggibili" in capsys.readouterr().out

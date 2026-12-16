@@ -151,10 +151,20 @@ def enrich_annotation_file(
         raise AnnotationSchemaError(f"annotazione arricchita illeggibile: {exc}") from None
     _valida_blocco_analysis(risultato["analysis"])
 
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A11). File provvisorio
+    # col nome unico nella stessa cartella, tolto se la sostituzione non
+    # riesce.
+    import tempfile
     out = Path(out_path) if out_path else in_path
-    provvisorio = out.with_name(out.name + ".provvisorio")
-    provvisorio.write_text(testo, encoding="utf-8")
-    os.replace(provvisorio, out)
+    fd, provvisorio = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".provvisorio",
+                                       dir=str(out.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(testo)
+        os.replace(provvisorio, out)
+    except BaseException:
+        Path(provvisorio).unlink(missing_ok=True)
+        raise
     return out
 
 
@@ -179,6 +189,11 @@ def _valida_blocco_analysis(blocco: dict) -> None:
     try:
         import jsonschema
     except ImportError:
+        # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A11). jsonschema sta
+        # fra le dipendenze; senza, il controllo dello schema si salta e lo
+        # dice un avviso.
+        import warnings
+        warnings.warn("jsonschema assente, blocco analysis senza il controllo dello schema v1.2")
         return
     schema_path = Path(__file__).resolve().parent.parent / "templates" / "interchange_schema_v1.2.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
@@ -196,7 +211,10 @@ def _build_tags(summary: dict, limit: int = 10) -> list[dict]:
     tags: list[dict] = []
     for item in ((summary.get("clap") or {}).get("top_global") or [])[:limit]:
         label = item.get("label") or item.get("prompt") or item.get("name")
-        score = _norm_score(item.get("score", item.get("similarity")))
+        # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A11), il ripiego vale
+        # anche quando la chiave del punteggio c'è con None.
+        grezzo = item.get("score")
+        score = _norm_score(grezzo if grezzo is not None else item.get("similarity"))
         if label and score is not None:
             tags.append({"label": str(label), "score": score, "source": "clap"})
     semantic = summary.get("semantic") or {}
@@ -207,7 +225,8 @@ def _build_tags(summary: dict, limit: int = 10) -> list[dict]:
     )
     for item in panns_top[:limit]:
         label = item.get("label") or item.get("name")
-        score = _norm_score(item.get("score", item.get("pct")))
+        grezzo = item.get("score")
+        score = _norm_score(grezzo if grezzo is not None else item.get("pct"))
         if label and score is not None:
             tags.append({"label": str(label), "score": score, "source": "panns"})
     return tags
@@ -230,8 +249,11 @@ def _norm_score(value: Any) -> Optional[float]:
 
 
 def _finito(v) -> bool:
-    """Vero per un numero finito, falso per None, NaN, infiniti e booleani."""
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
+    """Vero per un numero finito, falso per None, NaN, infiniti e booleani.
+    v0.22.0 (passata di Argon sulla 0.22.0, rilievo A11), anche gli scalari
+    numpy, come numeri reali."""
+    import numbers
+    if isinstance(v, bool) or not isinstance(v, numbers.Real):
         return False
     return math.isfinite(v)
 
@@ -245,4 +267,4 @@ def _compact(d: dict) -> dict:
     # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo R12-b). I campi
     # compattati sono tutti numerici, quindi restano solo i numeri finiti;
     # passavano anche stringhe e booleani.
-    return {k: v for k, v in d.items() if _finito(v)}
+    return {k: float(v) for k, v in d.items() if _finito(v)}

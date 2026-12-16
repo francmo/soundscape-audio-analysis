@@ -160,11 +160,19 @@ def run_tabulate(
             illeggibili += 1
             continue
         sid = sommario.name.replace("_summary.json", "")
+        # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A21), un blocco
+        # interno malformato rende il summary illeggibile, contato e
+        # dichiarato, al posto di fermare tabulate.
+        try:
+            campione = estrai_campione(dati)
+        except (AttributeError, TypeError, ValueError):
+            illeggibili += 1
+            continue
         riga = {
             "id": sid,
             "rel": str(sommario.relative_to(root)),
             "cartella": sommario.parent.name if sommario.parent != root else "",
-            **estrai_campione(dati),
+            **campione,
         }
         if group_map is not None:
             riga["gruppo"] = match_truth(sid, group_map) or ""

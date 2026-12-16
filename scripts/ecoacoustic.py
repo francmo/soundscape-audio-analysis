@@ -117,6 +117,22 @@ def fattore_soglie_bi(eco: dict | None) -> float | None:
     return None
 
 
+# Sotto questo massimo di ampiezza dello spettrogramma la matrice si
+# riscala sul suo massimo prima del quadrato (v0.22.0, passata di Argon sulla
+# 0.22.0, rilievo A02): in singola precisione un'ampiezza sotto circa 1e-19
+# dà un quadrato sotto il minimo normale e i bin deboli si azzerano. Sopra la
+# soglia, cioè per ogni segnale ordinario, il calcolo resta quello di prima.
+SPETTRO_RISCALA_SOTTO = 1e-12
+
+
+def _spettro_riscalato(S: np.ndarray) -> tuple[np.ndarray, float]:
+    """Spettro di ampiezza e fattore per cui è stato diviso (1 se intatto)."""
+    massimo = float(S.max()) if S.size else 0.0
+    if 0.0 < massimo < SPETTRO_RISCALA_SOTTO:
+        return S / np.float32(massimo), massimo
+    return S, 1.0
+
+
 def compute_ndsi(
     y: np.ndarray,
     sr: int,
@@ -132,12 +148,15 @@ def compute_ndsi(
     v0.22.0 (misura dell'08/12/2026 sui segnali attenuati). Il rapporto si
     calcola senza la costante 1e-12 al denominatore, che sotto i -140 dBFS
     portava l'NDSI verso 0; con le due energie nulle, silenzio digitale,
-    vale 0. Uguale al variare del guadagno fino a 1e-20, verificato; più in
-    basso la potenza in singola precisione si annulla e l'NDSI vale 0 come
-    sul silenzio (revisione di Astra sulla 0.22.0, rilievo N02).
+    vale 0. Uguale al variare del guadagno fino a 1e-20 (circa -420 dBFS per
+    un rumore a -20 dBFS), verificato; sotto un'ampiezza di spettro di 1e-12
+    la matrice si riscala sul suo massimo prima del quadrato, così i bin
+    deboli restano sopra il minimo della singola precisione (revisione di
+    Astra sulla 0.22.0, rilievo N02, e passata di Argon, rilievo A02).
     """
     import librosa
-    psd = np.mean(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2)) ** 2, axis=1)
+    S, scala = _spettro_riscalato(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2)))
+    psd = np.mean(S ** 2, axis=1)
     freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     def band_energy(lo: float, hi: float) -> float:
         mask = (freqs >= lo) & (freqs < hi)
@@ -146,6 +165,8 @@ def compute_ndsi(
     B = band_energy(*bio_band)
     denom = A + B
     ndsi = (B - A) / denom if denom > 0 else 0.0
+    # Le energie tornano alla scala del segnale, in doppia precisione.
+    A, B = A * scala ** 2, B * scala ** 2
     return {
         "ndsi": round(ndsi, 3),
         "biophony_energy": round(B, 3),
@@ -401,8 +422,9 @@ def compute_bioacoustic_index(
     decibel è relativo, `BI_PAVIMENTO_RELATIVO` sotto il massimo della banda
     (120 dB), al posto della costante assoluta 1e-12, che sotto i -140 dBFS
     schiacciava lo spettro e cambiava il BI col guadagno; così l'area resta
-    la stessa al variare del guadagno, verificato fino a 1e-20, e un bin a
-    potenza nulla sta al pavimento. Con la banda senza energia il BI vale 0.
+    la stessa al variare del guadagno, verificato fino a 1e-20 (circa -420
+    dBFS per un rumore a -20 dBFS), e un bin a potenza nulla sta al
+    pavimento. Con la banda senza energia il BI vale 0.
     Sui segnali con bin nulli nella banda il valore cambia anche ai livelli
     ordinari, perché quei bin stavano a -120 dB assoluti e ora stanno 120 dB
     sotto il massimo della banda (revisione di Astra sulla 0.22.0, rilievo
@@ -410,7 +432,10 @@ def compute_bioacoustic_index(
     e 532,30 qui); sui 34 file dell'insieme fissato nessun valore cambia.
     """
     import librosa
-    S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2))
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A02), spettro riscalato
+    # sotto un'ampiezza di 1e-12; il BI è una differenza di decibel, quindi
+    # non cambia col fattore.
+    S, _ = _spettro_riscalato(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=n_fft // 2)))
     potenza = np.mean(S ** 2, axis=1)
     freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     mask = (freqs >= lo) & (freqs <= hi)
@@ -470,8 +495,10 @@ def parametri_adi(sr: int, max_freq, db_threshold, freq_step,
     if not math.isfinite(passo) or passo < larghezza_bin:
         raise ValueError(f"passo di ADI e AEI non valido: {freq_step!r}, serve almeno "
                          f"la larghezza di un bin ({larghezza_bin:.2f} Hz)")
-    if math.isnan(massima):
-        raise ValueError("frequenza massima di ADI e AEI non numerica (NaN)")
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A16), anche -inf, che
+    # finiva in int(-inf) con OverflowError; +inf vale Nyquist.
+    if math.isnan(massima) or massima == -math.inf:
+        raise ValueError(f"frequenza massima di ADI e AEI non valida: {max_freq!r}")
     max_f = min(massima, sr / 2)
     return soglia, passo, max(int(max_f // passo), 0)
 

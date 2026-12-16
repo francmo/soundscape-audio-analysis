@@ -159,6 +159,12 @@ def validate_annotation_dict(payload: Any) -> None:
             raise AnnotationSchemaError(f"Missing required field: {required}")
 
     audio = payload["audio"]
+    # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A11), audio e metadata
+    # oggetti, prima di leggerne i campi.
+    if not isinstance(audio, dict):
+        raise AnnotationSchemaError("audio must be an object")
+    if not isinstance(payload["metadata"], dict):
+        raise AnnotationSchemaError("metadata must be an object")
     for required in ("filename", "durationSeconds", "sampleRate", "channels"):
         if required not in audio:
             raise AnnotationSchemaError(f"audio missing field: {required}")

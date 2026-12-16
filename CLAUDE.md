@@ -26,7 +26,8 @@ bash bin/soundscape benchmark <audio> --against <gold.md>
 bash bin/soundscape enrich <ann.json> <summary.json>     # blocco analysis v1.2 nell'Atelier
 bash bin/soundscape version
 
-# Suite leggera (~1 min), esclude i test con modelli reali PANNs/CLAP
+# Suite leggera (~1 min), esclude per nome i test dei modelli PANNs e CLAP;
+# le prove del report di corpus analizzano comunque le fixture coi modelli reali
 venv/bin/python -m pytest tests/ -q -k "not panns and not clap_tagging and not semantic_classifier"
 ```
 

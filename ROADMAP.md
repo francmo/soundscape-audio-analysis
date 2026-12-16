@@ -4,7 +4,7 @@ Documento unico per orientarsi: cosa fa la skill oggi, cosa e' pianificato,
 chi fa cosa. Aggiornato a ogni release.
 
 **Versione corrente**: 0.22.0 (16 dicembre 2026), revisione del calcolo 0.22.0
-**Test suite**: suite leggera 578 passed + 1 skipped (34 deselezionati, i test con modelli PANNs/CLAP reali), suite intera 611 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
+**Test suite**: suite leggera 601 passed + 1 skipped (34 deselezionati per nome, i test dei modelli PANNs e CLAP; le prove del report di corpus analizzano comunque le fixture coi modelli reali), suite intera 634 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
 **Branch**: `main`
 **Aggiornamento ROADMAP**: 16 dicembre 2026 (v0.22.0, punti rimandati della
 v0.21.x, addendum del 16/12; per commit e release fa fede CHANGELOG.md, qui
@@ -114,7 +114,9 @@ niente hash che invecchiano)
 ### Addendum 16/12/2026 - punti rimandati della v0.21.x, v0.22.0
 
 La v0.22.0 chiude i punti rimandati nell'addendum dell'08/12, qui sotto, e
-cambia valori sui file ordinari in due punti, per questo è una minor. Il
+cambia valori sui file ordinari in due punti, per questo è una minor; il BI
+del legacy cambia anche sui segnali con bin nulli nella banda, che ora
+stanno 120 dB sotto il massimo della banda (Astra N01). Il
 motore maad passa lo spettrogramma in ampiezza ad ACI, BI, ADI e AEI, come
 vogliono le funzioni di scikit-maad, che fino alla 0.21.1 ricevevano la PSD
 (Astra R11); il suo BI ha una scala dichiarata nuova e soglie proprie per
@@ -125,10 +127,13 @@ e resa. Summary, payload dell'agente e annotazione arricchita escono in JSON
 standard, con null al posto dei valori non finiti; nei due motori un dato
 indisponibile vale None, distinto dallo zero misurato, per i segnali sotto
 due finestre di analisi, i campioni non finiti e i ritorni non finiti di
-scikit-maad; ADI e AEI controllano i parametri; il commento del radar legge
+scikit-maad, e l'entropia temporale di maad, davanti a un ritorno non finito,
+si ricalcola con l'inviluppo di Hilbert del legacy; ADI e AEI controllano i
+parametri; il commento del radar legge
 il gate di dominio e il caveat sull'acqua; `paired_ttest`, report di corpus
 e profili derivati dall'audio distinguono ciò che non si calcola; NDSI e BI
-del legacy restano uguali a ogni guadagno. Valori prima e dopo, Spearman fra
+del legacy restano uguali al variare del guadagno fino a 1e-40, finché i
+campioni esistono in singola precisione. Valori prima e dopo, Spearman fra
 i due motori e prove nel CHANGELOG.
 
 La revisione di Astra sul diff della prima stesura (16/12/2026, lotto X0220,
@@ -137,8 +142,15 @@ arricchita, un controllo solo per la cache del report di corpus, lo stop sui
 nomi di uscita uguali, le statistiche native robuste ai campioni non finiti e
 agli errori di ffmpeg, il radar di corpus sui soli valori misurati, il PDF dal
 summary normalizzato, il dominio dei parametri di ADI e AEI e altre
-correzioni elencate nel CHANGELOG. La passata di Argon sullo stesso lotto si
-è fermata per quota esaurita del fornitore e va rilanciata.
+correzioni elencate nel CHANGELOG. La passata di Argon sul diff dopo quelle
+correzioni (16/12/2026, lotto A0220, 21 rilievi, 15 medi e 6 bassi) ha
+portato lo spettro riscalato per NDSI e BI del legacy sui segnali
+debolissimi, la heatmap e le barre di corpus con «n.d.», la diagnosi di
+ripiego coi campioni non finiti e col motivo nel PDF e nel payload, i null
+formattati in tutto il PDF, i nomi di uscita confrontati senza maiuscole, la
+durata uguale in copertina e nel prompt di sintesi, e prove più strette,
+verificate coi mutanti; la misura di conferma sull'insieme fissato dà gli
+stessi valori campo per campo.
 
 Restano per una v0.22.x, dai rilievi della stessa revisione, i punti
 preesistenti o fuori dal diff.

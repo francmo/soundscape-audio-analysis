@@ -167,6 +167,25 @@ def _bi_khz(eco: dict | None) -> bool:
     return bi_in_db_khz(eco)
 
 
+def _testo_caveat_acqua(eco: dict | None) -> str:
+    """Frase del caveat NDSI sull'acqua (v0.14), già passata da `_esc`,
+    oppure stringa vuota se il summary non lo porta. v0.22.0, letta da
+    tabella e commento del radar (revisione di Astra sulla 0.21.0, rilievo
+    N04)."""
+    caveat = ((eco or {}).get("ndsi") or {}).get("caveat") or {}
+    if caveat.get("type") != "water_dominant_biophony_band":
+        return ""
+    try:
+        acqua = float(caveat.get("water_score"))
+        bio = float(caveat.get("biophony_animal_score"))
+    except (TypeError, ValueError):
+        return _esc("banda 2-8 kHz dominata dall'acqua, il valore riflette energia idrica")
+    return _esc(
+        f"banda 2-8 kHz dominata dall'acqua (PANNs Water {acqua:.2f} contro "
+        f"biofonia animale {bio:.2f}), il valore riflette energia idrica"
+    )
+
+
 def _build_eco_table(eco: dict, styles) -> Table:
     ndsi = eco.get("ndsi", {})
     h = eco.get("h_entropy", {})
@@ -188,6 +207,12 @@ def _build_eco_table(eco: dict, styles) -> Table:
             "n.d.",
             _esc(str(eco.get("unavailable_reason"))),
         ])
+    # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N04, e sulla 0.21.1,
+    # rilievo R04-b). La tabella riporta anche il caveat sull'acqua, che
+    # fino alla 0.21.1 restava nel solo summary.
+    testo_acqua = _testo_caveat_acqua(eco)
+    if testo_acqua:
+        rows.append(["Caveat NDSI", "acqua", testo_acqua])
     # v0.20.0 (P2 addendum heritage): quando il gate di dominio e' scattato
     # la tabella lo dice in corpo, non in una nota separata che si perde.
     gate = eco.get("domain_gate") or {}
@@ -971,8 +996,30 @@ def _eco_radar_commentary(eco: dict) -> str:
     motivo = eco.get("unavailable_reason")
     if motivo:
         parts.append(f"Indici ecoacustici non disponibili ({_esc(str(motivo))})")
+    # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N04). Col radar il
+    # PDF toglie la tabella, quindi il commento porta il gate di dominio:
+    # fuori dominio le letture ambientali degli indici lasciano il posto
+    # alla dichiarazione, perché il materiale è di palinsesto.
+    gate = eco.get("domain_gate") or {}
+    if gate.get("out_of_domain"):
+        classe = _esc(str(gate.get("dominant_class") or "classe dominante"))
+        punteggio = _numero_finito(gate.get("dominant_score"))
+        dettaglio = f"{classe} {punteggio:.2f}" if punteggio is not None else classe
+        parts.append(
+            f"Fuori dominio, materiale antropofonico di palinsesto ({dettaglio}) "
+            f"senza supporto biofonico o geofonico. I valori del radar sono "
+            f"misure del segnale, da leggere fuori dal quadro ambientale per "
+            f"cui gli indici nascono"
+        )
+        return ". ".join(parts) + "."
+    testo_acqua = _testo_caveat_acqua(eco)
     if ndsi_v is None:
         pass
+    elif testo_acqua:
+        # v0.22.0 (revisione di Astra sulla 0.21.1, rilievo R04-b), col
+        # caveat sull'acqua (NDSI da 0,3 in su) la banda biofonica porta
+        # energia idrica.
+        parts.append(f"NDSI positivo ({ndsi_v:+.2f}) con la {testo_acqua}")
     elif ndsi_v > 0.3:
         parts.append("NDSI positivo indica predominanza biofonica")
     elif ndsi_v < -0.3:
@@ -997,7 +1044,11 @@ def _eco_radar_commentary(eco: dict) -> str:
         # PDF toglie la tabella degli indici, quindi la scala del BI si
         # dichiara qui, con la cifra decimale del radar.
         valore_bi = f"{bi_v:.1f} dB·kHz" if _bi_khz(eco) else f"{bi_v:.0f}"
-        parts.append(f"BI elevato ({valore_bi}) supporta la lettura biofonica")
+        if testo_acqua:
+            parts.append(f"BI elevato ({valore_bi}) sulla stessa banda, "
+                         f"anch'esso energia idrica")
+        else:
+            parts.append(f"BI elevato ({valore_bi}) supporta la lettura biofonica")
     if aci_v is not None and aci_v > 100000:
         parts.append(f"ACI alto ({aci_v:.0f}) segnala attività spettrale densa")
     if not parts:

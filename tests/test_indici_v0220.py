@@ -230,3 +230,60 @@ def test_guardia_adi_di_serie_con_dieci_bande(backend):
     res = _adi_del_motore(backend)(_rumore(3 * SR), SR)
     assert res["bands_count"] == 10
     assert np.isfinite(res["adi"]) and np.isfinite(res["aei"])
+
+
+# ===========================================================================
+# Commento del radar e tabella con gate di dominio e caveat sull'acqua
+# (revisione di Astra sulla 0.21.0, rilievo N04, e sulla 0.21.1, rilievo R04-b)
+# ===========================================================================
+
+def _eco_letto(**extra) -> dict:
+    eco = {"aci": 641.0, "ndsi": {"ndsi": 0.71}, "h_entropy": {"h_total": 0.91},
+           "bi": 300.0, "bi_unit": "dB·kHz"}
+    eco.update(extra)
+    return eco
+
+
+def test_commento_del_radar_fuori_dominio():
+    """Col radar il PDF toglie la tabella, e il commento diceva «NDSI
+    positivo indica predominanza biofonica» e «BI elevato supporta la lettura
+    biofonica» anche con il gate di dominio scattato."""
+    from scripts.report_pdf import _eco_radar_commentary
+    gate = {"out_of_domain": True, "dominant_class": "Music",
+            "dominant_score": 0.62, "reason": "..."}
+    testo = _eco_radar_commentary(_eco_letto(domain_gate=gate))
+    assert "Fuori dominio" in testo and "Music 0.62" in testo
+    assert "predominanza" not in testo and "lettura biofonica" not in testo
+    assert "paesaggio" not in testo
+
+
+def test_commento_del_radar_col_caveat_sull_acqua():
+    """Col caveat sull'acqua il commento leggeva l'NDSI come biofonia."""
+    from scripts.report_pdf import _eco_radar_commentary
+    ndsi = {"ndsi": 0.71, "caveat": {"type": "water_dominant_biophony_band",
+                                     "water_score": 0.4, "biophony_animal_score": 0.02,
+                                     "message": "..."}}
+    testo = _eco_radar_commentary(_eco_letto(ndsi=ndsi))
+    assert "dominata dall'acqua" in testo and "energia idrica" in testo
+    assert "predominanza biofonica" not in testo
+    assert "supporta la lettura biofonica" not in testo
+
+
+def test_tabella_col_caveat_sull_acqua():
+    """La tabella riportava il gate e l'NDSI, il caveat sull'acqua no."""
+    from scripts.report_pdf import _build_eco_table
+    ndsi = {"ndsi": 0.71, "caveat": {"type": "water_dominant_biophony_band",
+                                     "water_score": 0.4, "biophony_animal_score": 0.02}}
+    styles = report_styles.build_styles(report_styles.register_fonts())
+    celle = str(_build_eco_table(_eco_letto(ndsi=ndsi), styles)._cellvalues)
+    assert "Caveat NDSI" in celle and "Water 0.40" in celle
+
+
+def test_guardia_commento_del_radar_nel_dominio():
+    """Prova di guardia. Nel dominio e senza caveat il commento resta quello
+    della 0.21.1."""
+    from scripts.report_pdf import _eco_radar_commentary
+    gate = {"out_of_domain": False, "reason": ""}
+    testo = _eco_radar_commentary(_eco_letto(domain_gate=gate))
+    assert testo.startswith("NDSI positivo indica predominanza biofonica")
+    assert "BI elevato (300.0 dB·kHz) supporta la lettura biofonica" in testo

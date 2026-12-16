@@ -18,6 +18,7 @@ Mapping verificato sulla shape reale del summary:
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
@@ -56,7 +57,7 @@ def build_analysis_block(
     bands_schafer = {
         name: round(float(b["energy_pct"]) / 100.0, 4)
         for name, b in bands_raw.items()
-        if isinstance(b, dict) and b.get("energy_pct") is not None
+        if isinstance(b, dict) and _finito(b.get("energy_pct"))
     }
     if bands_schafer:
         spectral["bandsSchafer"] = bands_schafer
@@ -124,7 +125,10 @@ def enrich_annotation_file(
     data["schemaVersion"] = SCHEMA_VERSION
 
     out = Path(out_path) if out_path else in_path
-    out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    # v0.22.0 (rilievo R12 di Argon sulla 0.21.0). JSON standard, i valori non
+    # finiti escono come null, anche nei blocchi dell'annotazione.
+    from .serialization import dumps
+    out.write_text(dumps(data), encoding="utf-8")
     return out
 
 
@@ -162,5 +166,20 @@ def _norm_score(value: Any) -> Optional[float]:
     return round(max(0.0, min(1.0, v)), 4)
 
 
+def _finito(v) -> bool:
+    """Vero per un numero finito, falso per None, NaN, infiniti e booleani."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    return math.isfinite(v)
+
+
 def _compact(d: dict) -> dict:
-    return {k: v for k, v in d.items() if v is not None}
+    """Tiene le chiavi con un valore. v0.22.0 (rilievo R12 di Argon sulla
+    0.21.0). Restano fuori anche i numeri non finiti, perché i campi numerici
+    dello schema v1.2 sono facoltativi e di tipo `number`: il picco vero del
+    silenzio digitale (-inf) usciva come `"truePeakDb": -Infinity`, che
+    `JSON.parse` dell'Atelier rifiuta."""
+    return {k: v for k, v in d.items()
+            if v is not None
+            and not (isinstance(v, (int, float)) and not isinstance(v, bool)
+                     and not math.isfinite(v))}

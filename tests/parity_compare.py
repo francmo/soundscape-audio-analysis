@@ -5,7 +5,19 @@ Uso:
 
 Confronta ricorsivamente i due summary ignorando i campi volatili
 (version, generated_at, path assoluti) e riporta ogni differenza numerica
-sopra la tolleranza (default 1e-4) o strutturale. Exit code 0 = parità.
+sopra la tolleranza (default 1e-4) o strutturale. Exit code 0 = parità,
+1 = differenze, 2 = uso sbagliato o tolleranza non valida.
+
+v0.22.0 (passata di Argon sulla 0.21.0, rilievo R12; revisione di Astra sulla
+0.21.1, rilievo R12). La tolleranza è un numero finito e non negativo; con NaN
+o +inf nessuna differenza finita la superava. Esiti per coppia di valori. Due
+numeri finiti si confrontano con la tolleranza. Un valore non finito da un lato
+solo è una differenza (dalla 0.21.0). Due valori non finiti, anche uguali
+(due NaN, due infiniti dello stesso segno), si segnalano come differenza,
+perché nascondono un difetto comune ai due summary; dalla 0.22.0 la skill
+scrive null al posto dei non finiti, quindi li portano solo i summary
+precedenti. Due null valgono uguali, dato indisponibile da tutti e due i lati;
+null contro un numero è una differenza.
 """
 from __future__ import annotations
 
@@ -25,7 +37,20 @@ def _ignored(key: str) -> bool:
     return any(s in key for s in IGNORE_SUBSTR_KEYS)
 
 
+def tolleranza_valida(tol) -> float:
+    """Tolleranza come numero finito e non negativo, altrimenti ValueError."""
+    try:
+        t = float(tol)
+    except (TypeError, ValueError):
+        raise ValueError(f"tolleranza non numerica: {tol!r}") from None
+    if not math.isfinite(t) or t < 0:
+        raise ValueError(f"tolleranza non valida: {tol!r}, serve un numero finito e non negativo")
+    return t
+
+
 def compare(a, b, tol: float, path: str = "") -> list[str]:
+    if not path:
+        tol = tolleranza_valida(tol)
     diffs: list[str] = []
     if isinstance(a, dict) and isinstance(b, dict):
         keys = set(a) | set(b)
@@ -47,6 +72,12 @@ def compare(a, b, tol: float, path: str = "") -> list[str]:
         for i, (xa, xb) in enumerate(zip(a, b)):
             diffs.extend(compare(xa, xb, tol, f"{path}[{i}]"))
         return diffs
+    if a is None or b is None:
+        # v0.22.0, null è il dato indisponibile: due null coincidono, null
+        # contro un valore è una differenza.
+        if not (a is None and b is None):
+            diffs.append(f"{path}: {a!r} vs {b!r} (null da un lato)")
+        return diffs
     if isinstance(a, bool) or isinstance(b, bool):
         if a != b:
             diffs.append(f"{path}: {a!r} vs {b!r}")
@@ -55,10 +86,13 @@ def compare(a, b, tol: float, path: str = "") -> list[str]:
         fa, fb = float(a), float(b)
         # v0.21.0 (revisione di Astra, rilievo N10). Un valore non finito da
         # un lato solo è una differenza; prima il confronto con NaN dava
-        # falso e il programma dichiarava parità.
+        # falso e il programma dichiarava parità. v0.22.0 (rilievo R12 di
+        # Argon sulla 0.21.0), anche due non finiti uguali si segnalano.
         if not (math.isfinite(fa) and math.isfinite(fb)):
-            if not (fa == fb or (math.isnan(fa) and math.isnan(fb))):
+            if math.isfinite(fa) or math.isfinite(fb):
                 diffs.append(f"{path}: {a} vs {b} (valore non finito)")
+            else:
+                diffs.append(f"{path}: {a} vs {b} (valore non finito da tutti e due i lati)")
             return diffs
         if abs(fa - fb) > tol:
             diffs.append(f"{path}: {a} vs {b} (delta {abs(fa - fb):.6g})")
@@ -79,7 +113,11 @@ def main() -> int:
         return 2
     baseline = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     nuovo = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-    tol = float(sys.argv[3]) if len(sys.argv) > 3 else 1e-4
+    try:
+        tol = tolleranza_valida(sys.argv[3] if len(sys.argv) > 3 else 1e-4)
+    except ValueError as exc:
+        print(exc)
+        return 2
     diffs = compare(baseline, nuovo, tol)
     if not diffs:
         print(f"PARITA' OK (tolleranza {tol})")

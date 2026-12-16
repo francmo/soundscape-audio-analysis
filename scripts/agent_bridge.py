@@ -80,8 +80,11 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
 
     fd, tmp = tempfile.mkstemp(prefix="soundscape_agent_payload_", suffix=".json")
     try:
+        # v0.22.0 (rilievo R12 di Argon sulla 0.21.0). JSON standard, con i
+        # valori non finiti dei summary precedenti scritti come null.
+        from .serialization import dumps
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(summary, fh, ensure_ascii=False, indent=2)
+            fh.write(dumps(summary))
     except Exception as e:  # noqa: BLE001
         try:
             os.close(fd)

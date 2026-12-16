@@ -226,7 +226,10 @@ def plot_schafer_heatmap(entries: list[CorpusEntry], out_path: Path) -> Path:
     matrix = np.zeros((len(entries), len(bands_order)), dtype=float)
     for i, e in enumerate(entries):
         for j, b in enumerate(bands_order):
-            matrix[i, j] = e.bands_pct.get(b, 0.0)
+            # v0.22.0, il summary scrive null al posto di un valore non
+            # finito; nella matrice torna NaN, come prima della 0.22.0.
+            v = e.bands_pct.get(b, 0.0)
+            matrix[i, j] = np.nan if v is None else v
 
     fig, ax = plt.subplots(
         figsize=(max(8, 1.2 * len(bands_order)),

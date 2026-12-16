@@ -4,7 +4,6 @@ Orchestrazione della pipeline completa: io -> technical -> hum -> spectral ->
 ecoacoustic -> semantic (con pre-check) -> multichannel -> comparison GRM ->
 plotting -> agente compositivo -> PDF ReportLab.
 """
-import json
 import os
 import sys
 import traceback
@@ -1215,8 +1214,10 @@ def benchmark_cmd(audio: Path, gold_path: Path, agent_source: Path | None, outpu
     click.echo(click.style(f"Report benchmark: {out_md}", fg="green", bold=True))
 
     if json_out:
+        # v0.22.0 (rilievo R12 di Argon sulla 0.21.0), JSON standard.
+        from . import serialization
         json_out.write_text(
-            json.dumps(bench.result_to_dict(result), indent=2, ensure_ascii=False),
+            serialization.dumps(bench.result_to_dict(result)),
             encoding="utf-8",
         )
         click.echo(f"JSON: {json_out}")
@@ -1274,8 +1275,8 @@ def compare_cmd(annotation_path: Path, summary_path: Path, pdf_out: Path | None,
     click.echo(click.style(f"Report confronto: {out_md}", fg="green", bold=True))
 
     if json_out:
-        Path(json_out).write_text(
-            json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+        # v0.22.0 (rilievo R12 di Argon sulla 0.21.0), JSON standard.
+        Path(json_out).write_text(serialization.dumps(result), encoding="utf-8")
         click.echo(f"JSON: {json_out}")
     if pdf_out:
         ac.build_compare_pdf(result, Path(pdf_out))

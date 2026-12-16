@@ -3,12 +3,12 @@
 Documento unico per orientarsi: cosa fa la skill oggi, cosa e' pianificato,
 chi fa cosa. Aggiornato a ogni release.
 
-**Versione corrente**: 0.21.1 (8 dicembre 2026), revisione del calcolo 0.21.1
-**Test suite**: suite leggera 423 passed + 1 skipped (34 deselezionati, i test con modelli PANNs/CLAP reali), suite intera 456 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
+**Versione corrente**: 0.22.0 (16 dicembre 2026), revisione del calcolo 0.22.0
+**Test suite**: suite leggera 514 passed + 1 skipped (34 deselezionati, i test con modelli PANNs/CLAP reali), suite intera 547 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
 **Branch**: `main`
-**Aggiornamento ROADMAP**: 8 dicembre 2026 (v0.21.0 e v0.21.1, correzioni
-della prova pilota e delle revisioni del diff, addendum dell'08/12; per
-commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
+**Aggiornamento ROADMAP**: 16 dicembre 2026 (v0.22.0, punti rimandati della
+v0.21.x, addendum del 16/12; per commit e release fa fede CHANGELOG.md, qui
+niente hash che invecchiano)
 
 ---
 
@@ -29,7 +29,10 @@ commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
 > e le correzioni della prova pilota (v0.21.0), cioè ACI, bande dalla
 > potenza media, entropia di Hilbert, ADI e AEI sulle celle, BI in dB·kHz,
 > rumore di fondo senza frame riempiti, statistiche del benchmark col segno,
-> con le correzioni della passata di Argon sul rilascio (v0.21.1).
+> con le correzioni della passata di Argon sul rilascio (v0.21.1), e i punti
+> rimandati della v0.21.x (v0.22.0), cioè motore maad sull'ampiezza, clipping,
+> DC offset e picco del file sul segnale nativo, JSON standard e dato
+> indisponibile distinto dallo zero.
 > Dettagli release per release in CHANGELOG.md.
 
 ### Capabilities attive
@@ -107,6 +110,30 @@ commit e release fa fede CHANGELOG.md, qui niente hash che invecchiano)
 ---
 
 ## Pianificato (priorita' decrescente)
+
+### Addendum 16/12/2026 - punti rimandati della v0.21.x, v0.22.0
+
+La v0.22.0 chiude i punti rimandati nell'addendum dell'08/12, qui sotto, e
+cambia valori sui file ordinari in due punti, per questo è una minor. Il
+motore maad passa lo spettrogramma in ampiezza ad ACI, BI, ADI e AEI, come
+vogliono le funzioni di scikit-maad, che fino alla 0.21.1 ricevevano la PSD
+(Astra R11); il suo BI ha una scala dichiarata nuova e soglie proprie per
+radar e commento. Clipping, DC offset e picco del file si misurano sul
+segnale nativo, canale per canale alla frequenza del file (audit di giugno);
+i livelli restano sul segnale di analisi. Gli altri punti toccano casi limite
+e resa. Summary, payload dell'agente e annotazione arricchita escono in JSON
+standard, con null al posto dei valori non finiti; nei due motori un dato
+indisponibile vale None, distinto dallo zero misurato, per i segnali sotto
+due finestre di analisi, i campioni non finiti e i ritorni non finiti di
+scikit-maad; ADI e AEI controllano i parametri; il commento del radar legge
+il gate di dominio e il caveat sull'acqua; `paired_ttest`, report di corpus
+e profili derivati dall'audio distinguono ciò che non si calcola; NDSI e BI
+del legacy restano uguali a ogni guadagno. Valori prima e dopo, Spearman fra
+i due motori e prove nel CHANGELOG.
+
+Restano aperti, nell'ordine, la trascrizione su Metal (`--speech-backend`,
+addendum heritage), `listening-sheet` e il piano statistico, che slitta a
+v0.23-v0.26 (rinumerazione del 16/12/2026).
 
 ### Addendum 08/12/2026 - prova pilota del 30/11, v0.21.0
 
@@ -194,6 +221,9 @@ lavoro e quelli della revisione di Astra su codice preesistente.
   e ACI, H e ADI del legacy restano uguali a ogni guadagno (misura
   dell'08/12/2026).
 
+Tutti i punti di questo elenco sono chiusi nella v0.22.0 (addendum del
+16/12/2026, sopra).
+
 ### Addendum 14/08/2026 - caso heritage, radio religiose (v0.20.0 SHIPPATA il 25/08)
 
 Lezioni e backlog in `ROADMAP_ADDENDUM_caso_heritage_2026-08-14.md`, nato dal
@@ -221,7 +251,7 @@ dedicata, non inclusa nella v0.20.0 per tenere stabili le dipendenze.
 
 Le tappe del piano statistico gia' numerate v0.20-v0.23 slittano di
 conseguenza a v0.21-v0.24 (rinumerazione del 25/08/2026), e di nuovo a
-v0.22-v0.25 l'08/12/2026, perché la v0.21.0 porta le correzioni della prova
+v0.22-v0.25 l'08/12/2026 e a v0.23-v0.26 il 16/12/2026, perché la v0.21.0 porta le correzioni della prova
 pilota.
 
 ### Addendum 12/07/2026 - performance, memoria e robustezza del corpus
@@ -289,7 +319,7 @@ iteration v0.10. Aggregazione proposta: **v0.12.5 - integrazione caso
 A** (una sola release con i 3 interventi quantitativi). Decisioni
 di design aperte in §4 dell'addendum, da risolvere prima di iniziare.
 
-### Piano statistico pre-paper (20/04/2026; tappe rinumerate v0.20-v0.23 il 02/07/2026, v0.21-v0.24 il 25/08/2026, v0.22-v0.25 l'08/12/2026)
+### Piano statistico pre-paper (20/04/2026; tappe rinumerate v0.20-v0.23 il 02/07/2026, v0.21-v0.24 il 25/08/2026, v0.22-v0.25 l'08/12/2026, v0.23-v0.26 il 16/12/2026)
 
 Driver: review critica esterna dopo v0.12.3 ha identificato che il noise
 floor stocastico ±15-20 punti sub-agent rende non-falsificabili i delta
@@ -332,7 +362,7 @@ Criterio di accettazione: tabella versioni con media, deviazione
 standard, CI 95% pre/post embedding, colonna "significativo vs versione
 precedente" (paired t-test p<0.05).
 
-#### v0.22 - Governance corpus (~12 ore; era "v0.14" nel piano originale)
+#### v0.23 - Governance corpus (~12 ore; era "v0.14" nel piano originale)
 
 - **Normalizzazione gold fatti vs cornice**: ogni gold suddiviso in
   `fatti_analitici` (tassonomia, tecniche, parentele dichiarate) e
@@ -345,7 +375,7 @@ precedente" (paired t-test p<0.05).
   version + pipeline version usati. Evita leak implicito da iterazione
   sotto osservazione.
 
-#### v0.23 - Payload agent + routing epistemologico (~10 ore; era "v0.15")
+#### v0.24 - Payload agent + routing epistemologico (~10 ore; era "v0.15")
 
 - **Payload agent rinforzato (non sostituito)**: aggiungere blocco
   `top_panns_scored` e `top_clap_families_scored` al payload in formato
@@ -367,7 +397,7 @@ precedente" (paired t-test p<0.05).
   scuole canoniche, output come `list[ComposerEnum]` anziche' testo
   libero. Abbatte varianza per la sezione piu' critica del benchmark.
 
-#### v0.24 - Inter-rater reliability (~20 ore, umane; era "v0.16")
+#### v0.25 - Inter-rater reliability (~20 ore, umane; era "v0.16")
 
 - **Cohen's kappa su 3-4 brani** con un secondo annotatore (candidato:
   musicologo/compositore di Bologna o Macerata) indipendentemente sullo
@@ -375,9 +405,9 @@ precedente" (paired t-test p<0.05).
   se due umani concordano al 80%, nessun LLM puo' superare quella
   soglia eticamente. Step fondamentale per paper.
 
-#### v0.25+ - Architettura speculativa (solo dopo v0.24; era "v0.17+")
+#### v0.26+ - Architettura speculativa (solo dopo v0.25; era "v0.17+")
 
-Solo se dopo v0.24 il sistema e' statisticamente stabile e i gap
+Solo se dopo v0.25 il sistema e' statisticamente stabile e i gap
 residui lo giustificano. Nessun impegno di timeline.
 
 - Conflict resolver CLAP/PANNs con tabella priorita' + flag `conflict=true`

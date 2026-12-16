@@ -709,8 +709,9 @@ ADI_PASSO_HZ = 1000.0
 # summary. Il summary la porta in `calc_revision`; la cache dei report e le
 # serie di tabulate la confrontano insieme alla versione minore, così una
 # patch che cambia i calcoli non si mescola con la precedente. Si aggiorna a
-# ogni rilascio che cambia un valore, anche solo in un caso limite.
-REVISIONE_CALCOLO = "0.21.1"
+# ogni rilascio che cambia un valore, anche solo in un caso limite. La 0.22.0
+# cambia i valori del motore maad e la diagnosi tecnica sui file ordinari.
+REVISIONE_CALCOLO = "0.22.0"
 
 # v0.21.0 (rilievo R22 della prova pilota, rilievi N02 e R12 della revisione
 # di Astra). Il BI del motore legacy è un'area in dB·kHz e il summary lo

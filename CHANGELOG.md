@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.22.0] - 2026-12-16
+
+Punti rimandati alla v0.21.x dalle revisioni dell'08/12/2026 (Astra sulla prima stesura della 0.21.0, lotto V021; Argon sulla 0.21.0 rilasciata, lotto R0210; Astra sulla prima stesura della 0.21.1, lotto W0211), elencati nell'addendum dell'08/12 del ROADMAP. Le sigle fra parentesi portano il lotto, perché si ripetono fra i lotti. **Cambiano i valori** del motore maad (ACI, BI, ADI e AEI su ogni file) e la diagnosi tecnica (clipping e DC offset sul segnale nativo, picco del file in una chiave nuova). Il motore legacy, predefinito, tiene i valori della 0.21.1 su tutti i 34 file dell'insieme fissato. La revisione del calcolo passa a 0.22.0, quindi cache dei report e serie di tabulate separano i summary nuovi da quelli della 0.21.x; il contratto interchange v1.2 resta com'è.
+
+### Motore maad sull'ampiezza
+
+- ACI, BI, ADI e AEI di scikit-maad ricevono lo spettrogramma in ampiezza, la radice della PSD, come vogliono le funzioni della libreria (BI, ADI e AEI convertono con `amplitude2dB`, cioè 20·log10, e gli esempi passano `mode='amplitude'`). Fino alla 0.21.1 il wrapper passava la PSD, con i dB raddoppiati nel BI, la soglia di -50 dB letta come -25 in ampiezza in ADI e AEI e ACI su un'altra grandezza (Astra R11, V021). NDSI ed entropia spettrale restano sulla PSD, come vogliono `soundscape_index` e `spectral_entropy`. Sui 34 file ADI e AEI di maad coincidono ora col legacy entro 0,002 su 30 e 29 file, contro 8 e 8 della 0.21.1; gli scarti maggiori sono sul multicanale a 12 canali della fixture (ADI 0,116, AEI 0,050), sulla biofonia sintetica per ADI (0,042) e sul silenzio a -60 dB per AEI (0,034). Sui file sotto i 7,5 s, un blocco solo nel legacy, ACI di maad resta entro il 2,5 per cento dal legacy su 6 degli 8 file con segnale (rumore rosa 317,14 e 319,27); se ne scostano il seno a 1 kHz, fuori dalla banda di ACI (222,64 contro 557,71), e il multicanale della fixture (172,69 contro 473,16).
+- Il BI di maad dichiara la scala nuova, `bi_unit` «scikit-maad, soundecology, ampiezza». Radar e commento del PDF dividono per la larghezza del bin in Hz le soglie storiche sulla somma dei bin, cioè 4644,0 e 1857,6 a 22050 Hz con finestra 2048 (Astra R04-b, W0211). La conversione vale per un rumore stazionario, dove il BI di maad è quello del legacy in dB·kHz per 8,63; sui 34 file il rapporto va da 6,32 a 14,58, mediana 8,40, e «BI elevato» scatta per maad su 2 dei 3 file su cui scatta per il legacy (resta fuori il multicanale, 1516,2 contro la soglia di 1857,6, dove il legacy dà 239,8 contro 215,3); con la 0.21.1 non scattava su nessun file. Il BI di maad della 0.21.x, «scikit-maad, soundecology», resta senza soglie, sul radar sta a metà raggio e il commento lo dice. La tabella degli indici scrive la scala.
+- ADI e AEI di maad ricevono come `fmax` le sole bande intere, le stesse di `bands_count` (Astra R09, V021); maad 1.4.3 tronca da sé alle bande intere, quindi a 22050 Hz i valori restano quelli di prima per questa ragione.
+- Spearman fra i due motori sul corpus golden, 0.21.1 e 0.22.0. ACI da 0,117 a -0,017, H totale 0,983 e 0,983, BI da 1,000 a 0,983, ADI da 0,517 a 1,000. Per ACI regge la spiegazione della voce 0.21.0, i blocchi di 5 s del legacy, che sommano sulla durata, contro il blocco unico di maad; per ADI lo scarto veniva dal wrapper.
+
+### Diagnosi tecnica sul segnale nativo
+
+- Clipping e DC offset si misurano su tutti i canali alla frequenza del file (audit di giugno 2026, confermato da Astra), dai dati già letti per WAV, FLAC e AIFF e da un flusso di ffmpeg in float32 per gli altri formati, a blocchi di 2^20 frame in tutti e due i percorsi. Fino alla 0.21.1 si misuravano sul downmix a 22050 Hz, dove un canale tosato accanto a uno quasi muto restava sotto la soglia e due DC opposti si annullavano. `clipping` conta i campioni di tutti i canali e aggiunge `per_channel` e `source`; `dc_offset.offset` è il DC del canale peggiore, col segno, con `per_channel` e `source` in aggiunta. Se la lettura nativa non riesce, i due controlli restano sul downmix e `source` lo dice.
+- `levels.sample_peak_native_dbfs`, chiave nuova, è il picco del file su tutti i canali; i livelli restano sul segnale di analisi, insieme coerente di picco, RMS, cresta, gamma e fondo. Il PDF mostra il picco del file accanto a quello di analisi e, con più canali, clipping e DC canale per canale. Sul multicanale della fixture il picco del file vale -6,02 dBFS contro -16,33 del downmix, e il picco vero di ffmpeg -6,0.
+- Sui 28 file dell'insieme fissato con un file nativo l'esito del clipping cambia su due brani del corpus golden, MP3 stereo a 48 kHz, da «assente» a «presente» (364 e 2767 campioni da 0,999 in su, contro 0 e 26 sul downmix); l'esito del DC offset non cambia su nessun file.
+
+### Formato dei dati
+
+- Summary, payload dell'agente, annotazione arricchita per l'Atelier e JSON di `benchmark` e `compare` escono in JSON standard, con i valori non finiti scritti come null e `json.dumps` con `allow_nan=False` (Argon R12, R0210; Astra R12, W0211, e N10, V021). Il picco vero del silenzio digitale, -inf per ffmpeg, usciva come `-Infinity` nel summary e come `"truePeakDb": -Infinity` nell'annotazione, che `JSON.parse` dell'Atelier rifiuta; nell'annotazione un numero non finito resta fuori, perché i campi numerici dello schema v1.2 sono facoltativi.
+- `tests/parity_compare.py` chiede una tolleranza finita e non negativa (uscita 2), segnala anche due valori non finiti uguali, tratta due null come uguali e null contro un numero come differenza, e ha le sue prove automatiche.
+
+### Dato indisponibile e casi limite
+
+- Nei due motori gli indici di un segnale sotto due finestre di analisi (3072 campioni, 0,14 s a 22050 Hz) o con campioni non finiti valgono None, con il motivo in `ecoacoustic.unavailable_reason` (Astra R07, V021, e R09, W0211). Fino alla 0.21.1 il motore maad cadeva sotto i 3072 campioni (IndexError, ValueError) e il legacy dava valori senza senso, su un campione NDSI 0,714 e ADI 2,3026.
+- Nel motore maad un ritorno non finito della libreria e uno spettro con valori non finiti valgono None; valevano 0, come lo zero misurato del silenzio digitale, che resta 0.
+- Radar, commento e tabella del PDF scrivono «n.d.» per un indice indisponibile, col radar a metà raggio come per ADI, e commento e tabella dicono il motivo. Media e deviazione dei profili costruiti dall'audio lasciano fuori i valori indisponibili.
+- ADI e AEI controllano i parametri nei due motori. Una soglia non finita e un passo non positivo alzano ValueError, e senza bande intere sotto la frequenza massima ADI e AEI valgono None (Astra N10, V021). Con soglia NaN ADI valeva 0 nel legacy e 2,3026 in maad, con passo 0 il legacy alzava ZeroDivisionError, senza bande maad alzava TypeError.
+- NDSI e BI del motore legacy restano uguali a ogni guadagno, NDSI senza la costante 1e-12 al denominatore e BI col pavimento dei decibel 120 dB sotto il massimo della banda, al posto della costante assoluta (misura dell'08/12/2026). Sui 34 file nessun valore cambia.
+
+### Commento del radar
+
+- Il commento accanto al radar legge il gate di dominio. Fuori dominio dichiara il materiale di palinsesto, con classe e punteggio, al posto delle letture ambientali degli indici; col caveat sull'acqua attribuisce la banda 2-8 kHz all'acqua al posto della lettura biofonica di NDSI e BI (Astra N04, V021, e R04-b, W0211). Col radar il PDF toglie la tabella degli indici, che fino alla 0.21.1 era l'unico posto del gate, e la tabella aggiunge la riga del caveat sull'acqua.
+
+### Statistiche, report di corpus e profili
+
+- `paired_ttest` alza ValueError su liste di lunghezze diverse e su punteggi non finiti, che davano p 1 come un confronto valido non significativo (Astra R10, V021).
+- `report-cmd` scrive nei metadati file richiesti, analizzati e falliti, con l'errore di ciascuno, e conta file e durata sui soli analizzati; la copertina del PDF dice quanti file rappresenta e quali restano fuori. La cache vale coi blocchi che il report legge, con semantica e CLAP eseguite e con gli stessi vocabolari CLAP aggiuntivi, confrontati per impronta SHA-256 (Astra N12, V021).
+- I profili GRM costruiti dall'audio portano `skill_version` e `calc_revision`; il confronto segna in `profile_stale` e in coda alla narrativa un profilo derivato dall'audio di un'altra revisione o senza revisione (Astra N11, V021).
+
+### Prove
+
+- Novanta prove in cinque file nuovi (`test_json_standard.py`, `test_parity_compare.py`, `test_indici_v0220.py`, `test_corpus_v0220.py`, `test_tecnica_v0220.py`), eseguite anche su una copia del tag v0.21.1, dove le 69 prove nuove cadono tutte e le 21 di guardia, col nome che contiene «guardia», passano tutte.
+- Prove esistenti modificate. In `test_report_cmd.py` le due prove sulla cache valida usano un summary completo dei blocchi che il report legge; in `test_bi_unita.py` il BI di maad della 0.21.x sta a metà raggio sul radar e si aggiunge il caso della scala sull'ampiezza, due casi che cadono sulla 0.21.1.
+- Le prove di questa voce sono nuove o di guardia, quindi la verifica coi mutanti non serve.
+- Suite leggera 514 superate e 1 saltata, suite intera 547 superate e 2 saltate, con `VILLA_FICANA_DIR` impostata (0.21.1, 423 e 456).
+
+### Valori prima e dopo
+
+Misura del 16/12/2026 sullo stesso insieme fissato della voce 0.21.0 (34 file, fixture del repo con le impronte registrate, segnali sintetici a seme fisso, corpus golden, clip del corso), stessa procedura e stesso ordine, codice della 0.21.1 (commit 9dbe1aa, `scripts/` uguale al tag) e della 0.22.0 (commit b87f133). Dei 32 campi confrontati cambiano solo i quattro del motore maad. ACI cambia su 33 file, col rapporto fra 0,538 e 0,849 (mediana 0,587); BI su 33 file, fra 0,389 e 0,615 (mediana 0,486); ADI su 26 file e AEI su 31. Il silenzio digitale resta a zero. Nessun segno dello zero cambia. Casi limite, calcolati con le funzioni delle due versioni.
+
+| Caso | 0.21.1 | 0.22.0 |
+|---|---|---|
+| Motore maad, rumore rosa della fixture, ACI, BI e ADI | 539,74, 398,75 e 0,768 | 317,14, 199,89 e 2,3025 (legacy 319,27, 22,98 e 2,3019) |
+| Motore maad, segnale di 3000 campioni | IndexError | indici None, col motivo |
+| Motore legacy, segnale di un campione, NDSI e ADI | 0,714 e 2,3026 | None, col motivo |
+| Picco vero del silenzio digitale nel summary JSON | `-Infinity` | `null` |
+| ADI con soglia NaN, legacy e maad | 0 e 2,3026 | ValueError |
+| ADI con frequenza massima 500 Hz, legacy e maad | 0 e TypeError | None |
+| Motore legacy, rumore bianco a guadagno 1e-7, NDSI e BI | 0,699 e 0,42 | 0,713 e 6,56, uguali al guadagno pieno |
+| Stereo a 44100 Hz con un canale tosato e uno quasi muto, clipping | 0 campioni, assente | 38960 campioni nel solo canale tosato, presente |
+| Stereo con DC +0,02 e -0,02, DC offset | -0,0001, ok | -0,0201, da correggere |
+| `paired_ttest` con tre e due punteggi | p 1 | ValueError |
+| Report di corpus con un file fallito su tre | 3 file | 2 file su 3 richiesti, il fallito coi suoi errori |
+
+### Memoria e tempi
+
+La lettura nativa del brano più lungo del corpus golden (MP3 stereo a 48 kHz di 2 ore e 29) ha richiesto 16,2 s, con la memoria del blocco; su tutti gli altri file dell'insieme meno di 8 s. Il motore maad sull'ampiezza ha i picchi di memoria per funzione della 0.21.1 (tracemalloc su 30 minuti di rumore, 1051 MB per ACI e 953 MB per le altre funzioni nelle due versioni, perché la radice si fa sullo spettrogramma stesso); il picco del processo misurato da macOS sul brano di 2 ore e 29 varia di più fra due giri dello stesso codice (0.21.1, 11,8 e 15,2 GB) che fra le versioni (0.22.0, 14,5 e 14,7 GB).
+
 ## [0.21.1] - 2026-12-08
 
 Correzioni della passata di Argon sul diff della 0.21.0 rilasciata (lotto R0210, 08/12/2026, 19 rilievi, 12 accolti, 6 accolti in parte e 1 senza correzione) e della revisione di Astra sul diff della prima stesura della 0.21.1 (lotto W0211, 29 rilievi). Le sigle fra parentesi sono quelle dei due lotti. I calcoli principali della 0.21.0 reggono, e sui 34 file dell'insieme fissato per la misura della 0.21.0 nessun livello, quota di banda o indice dei due motori cambia valore; sul silenzio digitale cambia il segno dello zero di `h_total` e `h_spectral`.

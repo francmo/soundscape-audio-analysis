@@ -105,17 +105,16 @@ In formato BibTeX:
                    per l'analisi tecnica e compositiva di soundscape
                    e musica elettroacustica}},
   year         = {2026},
-  version      = {v0.21.1},
-  doi          = {10.5281/zenodo.24987444},
+  version      = {v0.22.0},
+  doi          = {10.5281/zenodo.24985918},
   url          = {https://github.com/francmo/soundscape-audio-analysis},
   note         = {Codice Apache 2.0, vocabolari e tassonomie CC BY 4.0.
-                  DOI della versione 0.21.1 su Zenodo; il DOI di
-                  concetto 10.5281/zenodo.24985918 risolve sempre
+                  DOI di concetto su Zenodo, che risolve sempre
                   all'ultima versione.}
 }
 ```
 
 In forma discorsiva: "Analisi condotta con Soundscape Audio Analysis
-v0.21.1 (Mariano, 2026, DOI 10.5281/zenodo.24987444), documentata nel
+v0.22.0 (Mariano, 2026, DOI 10.5281/zenodo.24985918), documentata nel
 methodology paper Soundscape Annotation (Mariano, 2026, DOI
 10.5281/zenodo.20282495)."

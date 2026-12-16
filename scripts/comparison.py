@@ -97,8 +97,15 @@ def compare_to_profile(summary: dict, profile: dict) -> dict:
         deltas[key] = round(float(vf) - float(vp), 3)
 
     narrative = _narrative(profile, v_file, v_prof, deltas)
+    # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N11). Un profilo
+    # derivato dall'audio con un'altra revisione del calcolo esce segnato,
+    # nel campo additivo `profile_stale` e in coda alla narrativa.
+    from .profiles import revisione_superata
+    superata = revisione_superata(profile)
+    if superata:
+        narrative = f"{narrative} Attenzione, {superata}."
 
-    return {
+    out = {
         "profile_id": profile.get("id"),
         "profile_title": profile.get("title"),
         "profile_author": profile.get("author"),
@@ -107,6 +114,9 @@ def compare_to_profile(summary: dict, profile: dict) -> dict:
         "deltas": deltas,
         "narrative_it": narrative,
     }
+    if superata:
+        out["profile_stale"] = superata
+    return out
 
 
 def _narrative(profile: dict, v_file: dict, v_prof: dict, deltas: dict) -> str:

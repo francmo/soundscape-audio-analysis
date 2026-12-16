@@ -67,10 +67,22 @@ def paired_ttest(old, new, alpha: float = 0.05) -> PairedTest:
     dava t dell'ordine di 1e15. La tolleranza è 1e-12 in assoluto per medie
     sotto 1 e relativa sopra; nel ramo degenere t e d_z valgono 0 e p vale 1
     per convenzione (revisione di Astra, rilievo R13).
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievo R10). Liste di
+    lunghezze diverse e punteggi non finiti alzano ValueError, perché il
+    confronto non si esegue; fino alla 0.21.1 davano p 1, come un confronto
+    valido non significativo. Con meno di due coppie resta la convenzione
+    di prima, p 1.
     """
     a = [float(x) for x in old]
     b = [float(x) for x in new]
-    if len(a) != len(b) or len(a) < 2:
+    if len(a) != len(b):
+        raise ValueError(
+            f"liste di lunghezze diverse ({len(a)} e {len(b)}), "
+            f"l'appaiamento per traccia non è definito")
+    if not all(math.isfinite(v) for v in a + b):
+        raise ValueError("punteggi non finiti, il confronto appaiato non si esegue")
+    if len(a) < 2:
         return PairedTest(len(a), 0.0, 0.0, 1.0, max(0, len(a) - 1), 0.0, False)
     diffs = [bi - ai for ai, bi in zip(a, b)]
     md = mean(diffs)

@@ -12,6 +12,7 @@ import numpy as np
 
 from . import config
 from .serialization import load as load_json, dump as dump_json
+from .version import skill_version
 
 SCHEMA = {
     "$schema": "http://json-schema.org/draft-07/schema#",
@@ -103,6 +104,30 @@ def load_all_profiles() -> dict[str, dict]:
     return out
 
 
+def revisione_superata(profile: dict) -> str | None:
+    """Per un profilo `audio_derived` misurato con un'altra revisione del
+    calcolo, la frase che lo dice; None per i profili della revisione
+    corrente e per quelli `literature_based`.
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N11). Fino alla 0.21.1
+    un profilo derivato dall'audio portava la sola data, e un profilo
+    misurato prima delle correzioni della 0.21.0 restava caricabile con le
+    definizioni vecchie di bande e dinamica.
+    """
+    if (profile or {}).get("source_type") != "audio_derived":
+        return None
+    revisione = profile.get("calc_revision")
+    if revisione == config.REVISIONE_CALCOLO:
+        return None
+    if not revisione:
+        return ("profilo derivato dall'audio senza revisione del calcolo, "
+                "misurato prima della 0.22.0; da rigenerare con "
+                "`soundscape profile build`")
+    return (f"profilo derivato dall'audio con la revisione del calcolo "
+            f"{revisione}, la corrente è {config.REVISIONE_CALCOLO}; da "
+            f"rigenerare con `soundscape profile build`")
+
+
 def validate_profile(profile: dict) -> list[str]:
     """Validazione leggera manuale, ritorna lista errori."""
     errors: list[str] = []
@@ -185,6 +210,11 @@ def build_profile_from_audio(
         "source_type": "audio_derived",
         "sources_audio": [str(p) for p in audio_paths],
         "generated_at": date.today().isoformat(),
+        # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N11). Versione e
+        # revisione del calcolo con cui sono misurati bande, dinamica e
+        # indici, così un profilo di un'altra revisione si riconosce.
+        "skill_version": skill_version(),
+        "calc_revision": config.REVISIONE_CALCOLO,
         "notes_it": metadata.get("notes", ""),
         "spectral": {
             "centroid_hz_mean": avg(centroids),

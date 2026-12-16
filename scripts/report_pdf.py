@@ -1828,9 +1828,21 @@ def build_corpus_report(
     story.append(Spacer(1, 18 * mm))
     n_files = corpus_metadata.get("n_files", len(summaries))
     dur = corpus_metadata.get("duration_total_s", 0.0)
-    story.append(Paragraph(
-        f"<b>File analizzati:</b> {n_files}", styles["meta_cover"]
-    ))
+    # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N12). Con file
+    # falliti la copertina dice quanti ne rappresenta il report e quali
+    # restano fuori.
+    richiesti = corpus_metadata.get("n_files_requested")
+    falliti = corpus_metadata.get("failed_files") or []
+    if richiesti and falliti:
+        story.append(Paragraph(
+            f"<b>File analizzati:</b> {n_files} su {richiesti} richiesti; "
+            f"fuori dal report {_esc(', '.join(str(f) for f in falliti))}",
+            styles["meta_cover"]
+        ))
+    else:
+        story.append(Paragraph(
+            f"<b>File analizzati:</b> {n_files}", styles["meta_cover"]
+        ))
     story.append(Paragraph(
         f"<b>Durata totale:</b> {_fmt_total_duration(dur)}", styles["meta_cover"]
     ))

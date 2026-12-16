@@ -18,6 +18,14 @@ def _fixtures():
     ensure_fixtures()
 
 
+def summary_completo(versione: str, revisione: str) -> dict:
+    """Summary con i blocchi che il report di corpus legge (v0.22.0)."""
+    return {"version": versione, "calc_revision": revisione,
+            "metadata": {"filename": "file.wav"}, "technical": {}, "spectral": {},
+            "ecoacoustic": {}, "semantic": {"enabled": True},
+            "clap": {"enabled": True}}
+
+
 def test_iter_audio_paths(tmp_path):
     # Crea tre wav fittizi + un txt da ignorare
     (tmp_path / "a.wav").write_bytes(b"RIFF")
@@ -37,8 +45,10 @@ def test_summary_cache_valid_true(tmp_path):
     # v0.19.3: la cache richiede anche la versione compatibile (major.minor);
     # v0.21.1: e la stessa revisione del calcolo.
     from scripts import config
-    summary.write_text(json.dumps({"version": skill_version(),
-                                   "calc_revision": config.REVISIONE_CALCOLO}))
+    # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N12), e il summary
+    # completo dei blocchi che il report legge.
+    summary.write_text(json.dumps(summary_completo(skill_version(),
+                                                   config.REVISIONE_CALCOLO)))
     # Summary è appena scritto quindi è più recente del wav
     import time
     time.sleep(0.01)
@@ -69,8 +79,8 @@ def test_summary_cache_valid_same_minor_different_patch(tmp_path):
     audio.write_bytes(b"x")
     summary = tmp_path / "file_summary.json"
     minor = skill_version().rsplit(".", 1)[0]
-    summary.write_text(json.dumps({"version": f"{minor}.99",
-                                   "calc_revision": config.REVISIONE_CALCOLO}))
+    summary.write_text(json.dumps(summary_completo(f"{minor}.99",
+                                                   config.REVISIONE_CALCOLO)))
     import time, os
     time.sleep(0.01)
     os.utime(summary, None)

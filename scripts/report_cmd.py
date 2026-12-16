@@ -51,7 +51,24 @@ def _estimate_duration_s(path: Path) -> float:
         return 0.0
 
 
-def _summary_cache_valid(audio_path: Path, summary_path: Path) -> bool:
+# v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N12). Blocchi del summary
+# che il report di corpus legge; un summary recente senza uno di questi, o con
+# semantica e CLAP spenti, si rianalizza.
+BLOCCHI_RICHIESTI = ("metadata", "technical", "spectral", "ecoacoustic",
+                     "semantic", "clap")
+
+
+def impronte_vocabolari(custom_vocab_paths: list[Path] | None) -> list[str]:
+    """Impronte SHA-256 dei vocabolari CLAP richiesti, ordinate (v0.22.0)."""
+    if not custom_vocab_paths:
+        return []
+    from .semantic_clap import load_user_vocabulary
+    return sorted(str(load_user_vocabulary(Path(p)).get("content_sha256", ""))
+                  for p in custom_vocab_paths)
+
+
+def _summary_cache_valid(audio_path: Path, summary_path: Path,
+                         impronte_vocab: list[str] | None = None) -> bool:
     """Ritorna True se il summary esiste, è più recente del file audio ed è
     stato prodotto da una versione compatibile della skill.
 
@@ -65,6 +82,12 @@ def _summary_cache_valid(audio_path: Path, summary_path: Path) -> bool:
     ecoacustico, perché la 0.21.1 cambia valori nei casi limite e il report
     analizza col motore predefinito; un summary fatto con l'altro motore
     mescolava due scale del BI nello stesso report.
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N12). Il summary deve
+    avere i blocchi che il report legge (`BLOCCHI_RICHIESTI`), con semantica
+    e CLAP eseguite, e gli stessi vocabolari CLAP aggiuntivi del comando,
+    confrontati per impronta SHA-256; fino alla 0.21.1 un JSON recente con la
+    sola versione bastava a saltare l'analisi.
     """
     if not summary_path.exists():
         return False
@@ -97,6 +120,29 @@ def _summary_cache_valid(audio_path: Path, summary_path: Path) -> bool:
             click.echo(click.style(
                 f"  cache invalidata: motore ecoacustico {motore} "
                 f"contro {config.ECO_BACKEND}",
+                fg="yellow",
+            ))
+            return False
+        mancanti = [b for b in BLOCCHI_RICHIESTI if not isinstance(data.get(b), dict)]
+        if mancanti:
+            click.echo(click.style(
+                f"  cache invalidata: summary senza {', '.join(mancanti)}",
+                fg="yellow",
+            ))
+            return False
+        spenti = [b for b in ("semantic", "clap") if not data[b].get("enabled")]
+        if spenti:
+            click.echo(click.style(
+                f"  cache invalidata: {', '.join(spenti)} non eseguiti nel summary",
+                fg="yellow",
+            ))
+            return False
+        nel_summary = sorted(
+            str((v or {}).get("content_sha256", ""))
+            for v in (data["clap"].get("custom_vocabularies") or []))
+        if nel_summary != sorted(impronte_vocab or []):
+            click.echo(click.style(
+                "  cache invalidata: vocabolari CLAP aggiuntivi diversi da quelli richiesti",
                 fg="yellow",
             ))
             return False
@@ -136,23 +182,29 @@ def _run_or_reuse_analyze(
     output_dir: Path,
     rerun: bool,
     custom_vocab_paths: list[Path] | None = None,
-) -> list[Path]:
+) -> tuple[list[tuple[Path, Path]], list[dict]]:
     """Per ogni file: riusa summary se cache valida, altrimenti lancia
-    _analyze_single. Ritorna la lista dei summary JSON prodotti (o trovati)."""
+    _analyze_single.
+
+    v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N12). Ritorna le
+    coppie (audio, summary) riuscite e l'elenco dei file falliti con
+    l'errore, così il report conta i soli file che rappresenta."""
     import time
     from .cli import _analyze_single
 
-    summary_paths: list[Path] = []
+    riusciti: list[tuple[Path, Path]] = []
+    falliti: list[dict] = []
+    impronte = impronte_vocabolari(custom_vocab_paths)
     for i, audio in enumerate(audio_paths, 1):
         base = safe_filename(audio.stem)
         expected_summary = output_dir / f"{base}_summary.json"
 
-        if not rerun and _summary_cache_valid(audio, expected_summary):
+        if not rerun and _summary_cache_valid(audio, expected_summary, impronte):
             click.echo(click.style(
                 f"[{i}/{len(audio_paths)}] {audio.name}: cache valida, skippo",
                 fg="green",
             ))
-            summary_paths.append(expected_summary)
+            riusciti.append((audio, expected_summary))
             continue
 
         click.echo(click.style(
@@ -179,7 +231,10 @@ def _run_or_reuse_analyze(
             )
             summary_json = r.get("summary_json")
             if summary_json:
-                summary_paths.append(Path(summary_json))
+                riusciti.append((audio, Path(summary_json)))
+            else:
+                falliti.append({"file": audio.name,
+                                "errore": "analisi senza summary JSON"})
             # v0.19.3 (C4): tempo totale per file nel log del corpus.
             click.echo(click.style(
                 f"  completato in {time.perf_counter() - t_file:.0f}s",
@@ -189,9 +244,10 @@ def _run_or_reuse_analyze(
             click.echo(click.style(
                 f"  ERRORE su {audio.name}: {e}", fg="red"
             ))
+            falliti.append({"file": audio.name, "errore": str(e)})
             continue
 
-    return summary_paths
+    return riusciti, falliti
 
 
 def run_corpus_report(
@@ -241,23 +297,45 @@ def run_corpus_report(
     click.echo(f"Output in {output_dir}")
 
     # 5. Analisi dei file
-    summary_paths = _run_or_reuse_analyze(
+    riusciti, falliti = _run_or_reuse_analyze(
         audio_paths, output_dir, rerun, custom_vocab_paths=custom_vocab_paths
     )
-    if not summary_paths:
+    if not riusciti:
         raise click.ClickException(
             "Nessun summary JSON prodotto. Controllare gli errori di analisi sopra."
         )
 
-    # 6. Carica i summary
+    # 6. Carica i summary. v0.22.0 (revisione di Astra sulla 0.21.0, rilievo
+    # N12): conteggio e durata valgono per i soli file che il report
+    # rappresenta, e i metadati dicono richiesti, analizzati e falliti.
+    durata_per_file = dict(zip(audio_paths, durations))
     summaries: list[dict] = []
-    for p in summary_paths:
+    summary_paths: list[Path] = []
+    durata_analizzati = 0.0
+    for audio, p in riusciti:
         try:
             summaries.append(load_json(p))
         except Exception as e:
             click.echo(click.style(
                 f"Avviso: impossibile caricare {p.name}: {e}", fg="yellow"
             ))
+            falliti.append({"file": audio.name, "errore": f"summary illeggibile: {e}"})
+            continue
+        summary_paths.append(p)
+        durata_analizzati += durata_per_file.get(audio, 0.0)
+    if not summaries:
+        raise click.ClickException(
+            "Nessun summary JSON leggibile. Controllare gli errori di analisi sopra."
+        )
+    n_richiesti = n_files
+    n_files = len(summaries)
+    total_duration_s = durata_analizzati
+    if falliti:
+        click.echo(click.style(
+            f"Nel report {n_files} file su {n_richiesti}; fuori "
+            + ", ".join(f["file"] for f in falliti),
+            fg="yellow",
+        ))
 
     # 7. Grafici comparativi
     plots_dir = output_dir / "comparison"
@@ -339,6 +417,9 @@ def run_corpus_report(
     pdf_path = output_dir / f"{corpus_slug}_corpus_report.pdf"
     corpus_metadata = {
         "n_files": n_files,
+        "n_files_requested": n_richiesti,
+        "n_files_failed": len(falliti),
+        "failed_files": [f["file"] for f in falliti],
         "duration_total_s": total_duration_s,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
     }
@@ -365,6 +446,9 @@ def run_corpus_report(
         "version": skill_version(),
         "corpus_title": corpus_title,
         "n_files": n_files,
+        "n_files_requested": n_richiesti,
+        "n_files_failed": len(falliti),
+        "failed_files": falliti,
         "duration_total_s": total_duration_s,
         "output_dir": str(output_dir),
         "summary_paths": [str(p) for p in summary_paths],
@@ -478,6 +562,11 @@ def merge_markdown_into_pdf(
     # Il nuovo PDF sovrascrive il precedente
     corpus_metadata = {
         "n_files": run_meta["n_files"],
+        # v0.22.0, i metadati delle esecuzioni precedenti non hanno i campi
+        # dei file richiesti e falliti.
+        "n_files_requested": run_meta.get("n_files_requested"),
+        "failed_files": [str((f or {}).get("file", "")) if isinstance(f, dict) else str(f)
+                         for f in (run_meta.get("failed_files") or [])],
         "duration_total_s": run_meta["duration_total_s"],
         "generated_at": datetime.now().isoformat(timespec="seconds"),
     }

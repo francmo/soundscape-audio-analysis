@@ -218,9 +218,13 @@ def test_maad_riceve_le_sole_bande_intere(monkeypatch):
     monkeypatch.setattr(mf, "acoustic_diversity_index", adi)
     monkeypatch.setattr(mf, "acoustic_eveness_index", aei)
     from scripts.ecoacoustic_maad import compute_adi_aei
+    import math
     res = compute_adi_aei(_rumore(3 * SR), SR, max_freq=2500.0)
     assert res["bands_count"] == 2
-    assert visti == [("adi", 2000.0, 1000.0), ("aei", 2000.0, 1000.0)]
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo V021-R09-a). maad
+    # riceve le bande intere più mezzo passo e conta floor(fmax / passo).
+    assert [v[0] for v in visti] == ["adi", "aei"]
+    assert all(math.floor(fmax / passo) == 2 for _, fmax, passo in visti)
 
 
 @pytest.mark.parametrize("backend", ["legacy", "maad"])
@@ -338,6 +342,8 @@ def test_maad_aci_e_adi_vicini_al_legacy_su_un_blocco(fixture):
     mad = ecoacoustic_summary(y, sr, extended=True, backend="maad")
     assert mad["aci"] == pytest.approx(leg["aci"], rel=0.02)
     assert mad["adi_aei"]["adi"] == pytest.approx(leg["adi_aei"]["adi"], abs=0.01)
+    # Revisione di Astra sulla 0.22.0, rilievo V021-R11, anche AEI.
+    assert mad["adi_aei"]["aei"] == pytest.approx(leg["adi_aei"]["aei"], abs=0.02)
 
 
 def test_maad_bi_sull_ampiezza_e_unita_dichiarata():
@@ -393,3 +399,181 @@ def test_guardia_maad_ndsi_ed_entropia_sulla_psd():
     assert mad["ndsi"]["ndsi"] == 0.161
     assert mad["h_entropy"] == {"h_total": 0.7483, "h_temporal": 0.9905,
                                 "h_spectral": 0.7555}
+
+
+# ===========================================================================
+# Revisione di Astra sulla 0.22.0 (lotto X0220): ingresso pubblico di maad,
+# spettro non valido, indisponibilità parziale (rilievi V021-R07,
+# W0211-R09-a, W0211-R09-c e N13)
+# ===========================================================================
+
+def test_ingresso_pubblico_maad_con_segnale_corto():
+    """Rilievo V021-R07. La guardia dei 3072 campioni stava solo nel
+    dispatcher comune; `ecoacoustic_summary_maad`, ingresso pubblico, cadeva."""
+    from scripts.ecoacoustic_maad import ecoacoustic_summary_maad
+    eco = ecoacoustic_summary_maad(_rumore(100), SR, extended=True)
+    assert all(v is None for v in _indici(eco))
+    assert "3072" in eco["unavailable_reason"]
+
+
+@pytest.mark.parametrize("guasto", ["vuoto", "negativo", "righe"])
+def test_spettro_non_valido_indisponibile(monkeypatch, guasto):
+    """Rilievo W0211-R09-a. Uno spettro senza frame o con potenze negative
+    seguiva il ramo del silenzio e dava zero misurato; uno con righe diverse
+    dalle frequenze passava alla libreria."""
+    import scripts.ecoacoustic_maad as em
+    orig = em._compute_spectrogram
+
+    def guasta(y, sr, n_fft=2048):
+        Sxx, fn = orig(y, sr, n_fft=n_fft)
+        if guasto == "vuoto":
+            return Sxx[:, :0], fn
+        if guasto == "negativo":
+            return -Sxx, fn
+        return Sxx[:-1, :], fn
+
+    monkeypatch.setattr(em, "_compute_spectrogram", guasta)
+    eco = em.ecoacoustic_summary_maad(_rumore(3 * SR), SR, extended=True)
+    assert all(v is None for v in _indici(eco)[:2] + _indici(eco)[4:])
+    assert "scikit-maad" in eco["unavailable_reason"]
+
+
+@pytest.mark.parametrize("funzione, indice", [
+    ("acoustic_complexity_index", "ACI"),
+    ("soundscape_index", "NDSI"),
+    ("bioacoustics_index", "BI"),
+    ("acoustic_diversity_index", "ADI"),
+    ("acoustic_eveness_index", "AEI"),
+])
+def test_un_ritorno_non_finito_alla_volta(monkeypatch, funzione, indice):
+    """Rilievi W0211-R09-c e N13. Un ritorno non finito alla volta: l'indice
+    colpito vale None e il motivo lo nomina, gli altri restano misurati."""
+    import maad.features as mf
+    vere = {"acoustic_complexity_index": lambda S: (None, None, float("nan")),
+            "soundscape_index": lambda *a, **k: (float("nan"), 1.0, 1.0, 1.0),
+            "bioacoustics_index": lambda *a, **k: float("inf"),
+            "acoustic_diversity_index": lambda *a, **k: float("nan"),
+            "acoustic_eveness_index": lambda *a, **k: float("nan")}
+    monkeypatch.setattr(mf, funzione, vere[funzione])
+    eco = ecoacoustic_summary(_rumore(3 * SR), SR, extended=True, backend="maad")
+    valori = {"ACI": eco["aci"], "NDSI": eco["ndsi"]["ndsi"], "BI": eco["bi"],
+              "ADI": eco["adi_aei"]["adi"], "AEI": eco["adi_aei"]["aei"],
+              "H": eco["h_entropy"]["h_total"]}
+    assert valori.pop(indice) is None
+    assert all(v is not None for v in valori.values())
+    assert eco["unavailable_reason"].endswith(indice)
+
+
+def test_commento_con_indisponibilita_parziale():
+    """Rilievo W0211-R09-c. Con ACI e BI misurati sotto le soglie e NDSI e H
+    indisponibili il commento dichiarava indisponibili tutti gli indici."""
+    from scripts.report_pdf import _eco_radar_commentary
+    eco = {"aci": 300.0, "ndsi": {"ndsi": None}, "h_entropy": {"h_total": None},
+           "bi": 20.0, "bi_unit": "dB·kHz",
+           "unavailable_reason": "ritorno non finito di scikit-maad per NDSI, H"}
+    testo = _eco_radar_commentary(eco)
+    assert "NDSI e entropia non disponibili" in testo
+    assert "Indici ecoacustici non disponibili" not in testo
+
+
+def test_guardia_tutti_i_campi_sotto_due_finestre_e_sul_silenzio():
+    """Prova di guardia della stessa revisione (rilievo N13). Sotto due
+    finestre anche H temporale e le due energie di NDSI valgono None, e sul
+    silenzio digitale valgono zero; i nomi dei campi della 0.21.1 restano."""
+    corto = ecoacoustic_summary(_rumore(100), SR, extended=True, backend="legacy")
+    if "unavailable_reason" in corto:
+        assert corto["h_entropy"]["h_temporal"] is None
+        assert corto["ndsi"]["biophony_energy"] is None
+        assert corto["ndsi"]["anthropophony_energy"] is None
+    zeri = ecoacoustic_summary(np.zeros(2 * SR, dtype=np.float32), SR, extended=True,
+                               backend="legacy")
+    assert zeri["h_entropy"]["h_temporal"] == 0.0
+    assert zeri["ndsi"]["biophony_energy"] == 0.0
+
+
+
+# ===========================================================================
+# Revisione di Astra sulla 0.22.0 (lotto X0220): parametri e confini di ADI
+# e AEI (rilievi V021-R09-a, V021-R09-b, V021-R11 e N10)
+# ===========================================================================
+
+@pytest.mark.parametrize("backend", ["legacy", "maad"])
+@pytest.mark.parametrize("cambio", [{"freq_step": 1.0}, {"db_threshold": "-50"},
+                                    {"db_threshold": 10.0}, {"db_threshold": -500.0},
+                                    {"max_freq": True}])
+def test_parametri_di_adi_fuori_dominio(backend, cambio):
+    """Rilievo N10. Un passo più stretto di un bin (con 1e-6 Hz circa dieci
+    miliardi di bande), una soglia testuale, positiva o oltre -200 dB e un
+    booleano passavano il controllo o arrivavano al calcolo."""
+    with pytest.raises(ValueError):
+        _adi_del_motore(backend)(_rumore(3 * SR), SR, **cambio)
+
+
+def test_guardia_passo_frazionario_stesse_bande_in_maad(monkeypatch):
+    """Prova di guardia (rilievo V021-R09-a). Con un passo di 625,2 Hz maad
+    conta 15 bande, le stesse di `bands_count`; la prima stesura della 0.22.0
+    passava 15 · 625,2 e maad ne contava 14. Sulla 0.21.1, che passava la
+    frequenza massima, il conteggio tornava."""
+    import math
+    import maad.features as mf
+    visti = []
+    orig = mf.acoustic_diversity_index
+
+    def adi(*a, **k):
+        visti.append(math.floor((k["fmax"] - k.get("fmin", 0)) / k["bin_step"]))
+        return orig(*a, **k)
+
+    monkeypatch.setattr(mf, "acoustic_diversity_index", adi)
+    from scripts.ecoacoustic_maad import compute_adi_aei
+    res = compute_adi_aei(_rumore(3 * SR), SR, freq_step=625.2)
+    assert res["bands_count"] == 15 and visti == [15]
+
+
+def test_banda_residua_col_massimo_globale():
+    """Rilievo V021-R09-b. Un tono a 2200 Hz, nella banda residua fra 2000 e
+    2500 Hz, è la cella più forte e fissa la soglia, ma resta fuori dalle due
+    bande intere. Riferimento numerico per il motore maad, le sue funzioni
+    sullo stesso spettrogramma in ampiezza con le due bande; il legacy dà
+    gli stessi valori con la frequenza massima a 2000 Hz e valori diversi con
+    la banda 2000-3000, che contiene il tono."""
+    from maad.features import acoustic_diversity_index, acoustic_eveness_index
+    import scripts.ecoacoustic as eco
+    import scripts.ecoacoustic_maad as em
+    t = np.arange(3 * SR) / SR
+    rumore = np.random.default_rng(9).standard_normal(t.size) * 0.02
+    from scipy.signal import butter, sosfilt
+    basso = sosfilt(butter(8, 900, fs=SR, output="sos"), rumore)
+    y = (0.5 * np.sin(2 * np.pi * 2200 * t) + basso).astype(np.float32)
+    A, fn = em._spettrogramma_ampiezza(y, SR)
+    rif_adi = acoustic_diversity_index(A, fn, fmax=2000, bin_step=1000, dB_threshold=-50)
+    rif_aei = acoustic_eveness_index(A, fn, fmax=2000, bin_step=1000, dB_threshold=-50)
+    mad = em.compute_adi_aei(y, SR, max_freq=2500.0)
+    assert mad["adi"] == pytest.approx(rif_adi, abs=1e-4)
+    assert mad["aei"] == pytest.approx(rif_aei, abs=1e-4)
+    leg = eco.compute_adi_aei(y, SR, max_freq=2500.0)
+    assert leg == eco.compute_adi_aei(y, SR, max_freq=2000.0)
+    assert leg["adi"] != eco.compute_adi_aei(y, SR, max_freq=3000.0)["adi"]
+
+
+def test_soglia_di_adi_ai_due_lati_nei_due_motori():
+    """Rilievo V021-R11. Un tono a 500 Hz fissa la cella più forte, un
+    secondo tono a 1500 Hz sta 4 dB sopra o sotto la soglia di -50 dB. Nei
+    due motori ADI cresce quando il secondo tono passa sopra la soglia; con
+    la PSD letta come ampiezza (0.21.1) i decibel raddoppiavano, maad vedeva
+    la seconda banda vuota anche a -46 dB e ADI restava 0 nei due casi. Il
+    legacy conta qualche cella in più a -54 dB nei frame di bordo dello
+    spettrogramma centrato di librosa (0,11 contro 0 di maad)."""
+    t = np.arange(3 * SR) / SR
+
+    def due_toni(db_relativi):
+        return (0.5 * np.sin(2 * np.pi * 500 * t)
+                + 0.5 * 10 ** (db_relativi / 20) * np.sin(2 * np.pi * 1500 * t)).astype(np.float32)
+
+    for backend in ("legacy", "maad"):
+        sopra = _adi_del_motore(backend)(due_toni(-46.0), SR, max_freq=2000.0)
+        sotto = _adi_del_motore(backend)(due_toni(-54.0), SR, max_freq=2000.0)
+        assert sopra["adi"] > sotto["adi"] + 0.25, backend
+    sopra_mad = _adi_del_motore("maad")(due_toni(-46.0), SR, max_freq=2000.0)
+    sopra_leg = _adi_del_motore("legacy")(due_toni(-46.0), SR, max_freq=2000.0)
+    assert sopra_mad["adi"] == pytest.approx(sopra_leg["adi"], abs=0.03)
+    assert sopra_mad["aei"] == pytest.approx(sopra_leg["aei"], abs=0.02)

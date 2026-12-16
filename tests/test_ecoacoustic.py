@@ -213,9 +213,10 @@ def test_adi_aei_nulli_sul_silenzio_digitale(backend):
 
 def test_adi_solo_bande_intere_fino_a_max_freq():
     """Rilievo A19. Con max_freq 2500 le bande intere da 1000 Hz sono due,
-    come in soundecology e come `bands_count` del motore maad (il wrapper
-    maad passa ancora fmax intero alla libreria, ROADMAP). La 0.20.0 ne
-    aggiungeva una terza fino a 3000 Hz, oltre max_freq.
+    come `bands_count` del motore maad; dalla 0.22.0 il wrapper maad passa
+    alla libreria le bande intere più mezzo passo, e scikit-maad 1.4.3 tronca
+    alle bande intere (la regola di soundecology non è verificata alla
+    fonte). La 0.20.0 ne aggiungeva una terza fino a 3000 Hz, oltre max_freq.
     Rafforzata nella 0.21.1 (passata di Argon, rilievo R10). Oltre al
     conteggio, il calcolo. Con un tono a 495 Hz e uno a 2196 Hz, centrati su
     un bin e con rampe che tengono vuote le altre bande, è occupata una sola

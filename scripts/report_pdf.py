@@ -1039,8 +1039,19 @@ def _eco_radar_commentary(eco: dict) -> str:
     aci_v = _numero_finito(eco.get("aci"))
     parts = []
     motivo = eco.get("unavailable_reason")
-    if motivo:
-        parts.append(f"Indici ecoacustici non disponibili ({_esc(str(motivo))})")
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo W0211-R09-c). La
+    # disponibilità si decide sulle misure, separata dalle frasi di lettura:
+    # nessun indice misurato, il blocco è indisponibile; alcuni, si nominano
+    # quelli che mancano.
+    nomi = {"NDSI": ndsi_v, "entropia": h_total, "BI": bi_v, "ACI": aci_v}
+    mancanti = [n for n, v in nomi.items() if v is None]
+    if len(mancanti) == len(nomi):
+        testo = "Indici ecoacustici non disponibili"
+        return testo + (f" ({_esc(str(motivo))})." if motivo else ".")
+    if mancanti:
+        testo = ", ".join(mancanti[:-1]) + (" e " if len(mancanti) > 1 else "") + mancanti[-1]
+        parts.append(f"{testo} non disponibil{'i' if len(mancanti) > 1 else 'e'}"
+                     + (f" ({_esc(str(motivo))})" if motivo else ""))
     # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo N04). Col radar il
     # PDF toglie la tabella, quindi il commento porta il gate di dominio:
     # fuori dominio le letture ambientali degli indici lasciano il posto
@@ -1104,7 +1115,7 @@ def _eco_radar_commentary(eco: dict) -> str:
     if aci_v is not None and aci_v > 100000:
         parts.append(f"ACI alto ({aci_v:.0f}) segnala attività spettrale densa")
     if not parts:
-        return "Indici ecoacustici non disponibili."
+        return "Indici ecoacustici sotto le soglie di lettura."
     return ". ".join(parts) + "."
 
 

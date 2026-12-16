@@ -271,16 +271,34 @@ def plot_schafer_heatmap(entries: list[CorpusEntry], out_path: Path) -> Path:
 def plot_ecoacoustic_radar(entries: list[CorpusEntry], out_path: Path) -> Path:
     # Normalizza ogni indice a [0, 1] sul corpus (min-max)
     names = ["ACI", "NDSI+1", "H", "BI"]
+    mancanti = [0]
 
     def norm_column(values: list[float | None]) -> list[float]:
-        vv = [v if v is not None else 0.0 for v in values]
-        lo, hi = min(vv), max(vv)
-        if hi - lo < 1e-9:
-            return [0.5] * len(vv)
-        return [(v - lo) / (hi - lo) for v in vv]
+        # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo W0211-R09-b).
+        # Minimo e massimo si leggono sui soli valori misurati e finiti; un
+        # valore mancante sta a metà raggio e il titolo lo dichiara. Nella
+        # prima stesura della 0.22.0 un mancante valeva 0 e spostava i raggi
+        # degli altri file (ACI 100, 200 e mancante davano 0,5, 1 e 0).
+        import math
+        misurati = [float(v) for v in values
+                    if isinstance(v, (int, float)) and not isinstance(v, bool)
+                    and math.isfinite(v)]
+        mancanti[0] += len(values) - len(misurati)
+        if not misurati:
+            return [0.5] * len(values)
+        lo, hi = min(misurati), max(misurati)
+        out = []
+        for v in values:
+            if not (isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)):
+                out.append(0.5)
+            elif hi - lo < 1e-9:
+                out.append(0.5)
+            else:
+                out.append((float(v) - lo) / (hi - lo))
+        return out
 
     acis = norm_column([e.aci for e in entries])
-    ndsi_shifted = [(e.ndsi + 1) / 2 if e.ndsi is not None else 0.5 for e in entries]  # da [-1,1] a [0,1]
+    ndsi_shifted = [(e.ndsi + 1) / 2 if e.ndsi is not None else None for e in entries]  # da [-1,1] a [0,1]
     ndsi_norm = norm_column(ndsi_shifted)
     h_norm = norm_column([e.h_total for e in entries])
     # v0.21.1 (revisione di Astra sulla 0.21.1, rilievo N02). Su un corpus
@@ -319,8 +337,10 @@ def plot_ecoacoustic_radar(entries: list[CorpusEntry], out_path: Path) -> Path:
     ax.set_ylim(0, 1.02)
     ax.set_yticks([0.25, 0.5, 0.75, 1.0])
     ax.set_yticklabels(["0.25", "0.50", "0.75", "1.00"], color=FG_ON_LIGHT, fontsize=8)
-    ax.set_title("Indici ecoacustici normalizzati sul corpus",
-                  fontsize=11, weight="bold", color=FG_ON_LIGHT, pad=20)
+    titolo = "Indici ecoacustici normalizzati sul corpus"
+    if mancanti[0]:
+        titolo += f"\n{mancanti[0]} valori non disponibili a metà raggio"
+    ax.set_title(titolo, fontsize=11, weight="bold", color=FG_ON_LIGHT, pad=20)
     ax.legend(loc="upper right", bbox_to_anchor=(1.35, 1.1),
                fontsize=8, facecolor=BG_FIGURE, edgecolor=PAL["muted_gray"])
     fig.tight_layout()

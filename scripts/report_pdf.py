@@ -118,22 +118,36 @@ def _build_livelli_table(tech: dict, styles) -> Table:
 
 
 def _build_diagnosi_table(tech: dict, hum: dict, styles) -> Table:
-    clip = tech.get("clipping", {})
-    dc = tech.get("dc_offset", {})
-    valore_clip = f"{clip.get('samples', 0)} campioni ({clip.get('pct', 0):.4f}%)"
-    valore_dc = f"{dc.get('offset', 0):.6f}"
+    clip = tech.get("clipping", {}) or {}
+    dc = tech.get("dc_offset", {}) or {}
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo R12-c). I valori
+    # passano da _fmt, che scrive n.d. per None: un summary riletto porta null
+    # al posto dei non finiti, e la formattazione numerica cadeva.
+    valore_clip = (f"{_fmt(clip.get('samples'), '{}', 'n.d.')} campioni "
+                   f"({_fmt(clip.get('pct'), '{:.4f}%', 'n.d.')})")
+    valore_dc = _fmt(dc.get("offset"), "{:.6f}")
     # v0.22.0 (audit di giugno 2026). Sul segnale nativo, con più canali, il
     # valore dice canale per canale dove sta il difetto.
     per_canale = clip.get("per_channel") or []
-    if len(per_canale) > 1 and any(per_canale):
-        valore_clip += ", per canale " + " / ".join(str(int(n)) for n in per_canale)
+    if len(per_canale) > 1 and any(isinstance(n, (int, float)) and n for n in per_canale):
+        valore_clip += ", per canale " + " / ".join(_fmt(n, "{:.0f}") for n in per_canale)
     dc_canali = dc.get("per_channel") or []
     if len(dc_canali) > 1:
-        valore_dc += ", per canale " + " / ".join(f"{float(d):+.4f}" for d in dc_canali)
+        valore_dc += ", per canale " + " / ".join(_fmt(d, "{:+.4f}") for d in dc_canali)
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N05). Quando la lettura
+    # nativa non riesce l'esito lo dice, perché il downmix è proprio la misura
+    # che può nascondere un canale tosato o due DC opposti.
+    def _esito(blocco: dict) -> str:
+        testo = _esc(str(blocco.get("verdict", "")))
+        if "downmix" in str(blocco.get("source", "")):
+            testo += ", misura sul downmix"
+        if blocco.get("not_evaluable_reason"):
+            testo += f" ({_esc(str(blocco['not_evaluable_reason']))})"
+        return testo
     rows = [
         ["Controllo", "Valore", "Esito"],
-        [PARAMETRI["clipping"], valore_clip, clip.get("verdict", "")],
-        [PARAMETRI["dc_offset"], valore_dc, dc.get("verdict", "")],
+        [PARAMETRI["clipping"], valore_clip, _esito(clip)],
+        [PARAMETRI["dc_offset"], valore_dc, _esito(dc)],
         [PARAMETRI["hum_50"], _hum_row(hum, 50), _hum_verdict(hum, 50)],
         [PARAMETRI["hum_60"], _hum_row(hum, 60), _hum_verdict(hum, 60)],
     ]
@@ -1805,6 +1819,10 @@ def _on_corpus_cover(canvas, doc):
 
 
 def _fmt_total_duration(seconds: float) -> str:
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-c), sotto il
+    # minuto i secondi, che un corpus breve perdeva in «0 min».
+    if seconds < 60:
+        return f"{seconds:.0f} s"
     m = int(seconds) // 60
     h = m // 60
     if h:

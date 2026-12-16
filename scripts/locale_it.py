@@ -27,6 +27,9 @@ DIAGNOSI_CLIPPING_OK = "assente"
 DIAGNOSI_CLIPPING_KO = "presente"
 DIAGNOSI_DC_OK = "ok"
 DIAGNOSI_DC_KO = "da correggere"
+# v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N03). Esito dei controlli
+# tecnici senza campioni validi da misurare (file vuoto, campioni non finiti).
+DIAGNOSI_NON_VALUTABILE = "non valutabile"
 
 INTESTAZIONI = {
     "metadati": "Metadati tecnici",

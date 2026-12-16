@@ -58,6 +58,65 @@ BLOCCHI_RICHIESTI = ("metadata", "technical", "spectral", "ecoacoustic",
                      "semantic", "clap")
 
 
+def _numero(v) -> bool:
+    import math
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def motivo_summary_non_valido(data, audio_path: Path | None = None,
+                              impronte_vocab: list[str] | None = None) -> str | None:
+    """Perché un summary non può entrare nel report di corpus, None se può.
+
+    v0.22.0 (revisione di Astra sulla 0.22.0, rilievi N12-a e N12-b). Un solo
+    controllo per la cache e per i summary appena prodotti. Versione minore e
+    revisione del calcolo correnti; motore ecoacustico e backend semantico
+    dichiarati e uguali a quelli predefiniti, che il PDF del corpus nomina;
+    semantica e CLAP eseguite (`enabled` vero come booleano); i blocchi e le
+    chiavi annidate che report, grafici e tabelle leggono, coi tipi giusti;
+    il file audio del summary uguale a quello del corpus; gli stessi
+    vocabolari CLAP aggiuntivi, per impronta SHA-256.
+    """
+    if not isinstance(data, dict):
+        return "radice del JSON diversa da un oggetto"
+    summary_ver = str(data.get("version", ""))
+    current_ver = skill_version()
+    if summary_ver.rsplit(".", 1)[0] != current_ver.rsplit(".", 1)[0]:
+        return f"summary v{summary_ver or '?'} contro skill v{current_ver}"
+    revisione = str(data.get("calc_revision") or summary_ver)
+    if revisione != config.REVISIONE_CALCOLO:
+        return f"revisione del calcolo {revisione or '?'} contro {config.REVISIONE_CALCOLO}"
+    for blocco in BLOCCHI_RICHIESTI:
+        if not isinstance(data.get(blocco), dict):
+            return f"summary senza il blocco {blocco}"
+    meta, tech, spec = data["metadata"], data["technical"], data["spectral"]
+    eco, sem, clap = data["ecoacoustic"], data["semantic"], data["clap"]
+    if eco.get("backend_used") != config.ECO_BACKEND:
+        return (f"motore ecoacustico {eco.get('backend_used') or 'non dichiarato'} "
+                f"contro {config.ECO_BACKEND}")
+    if sem.get("enabled") is not True or clap.get("enabled") is not True:
+        return "semantica o CLAP non eseguite nel summary"
+    if sem.get("backend") != config.SEMANTIC_BACKEND:
+        return (f"backend semantico {sem.get('backend') or 'non dichiarato'} "
+                f"contro {config.SEMANTIC_BACKEND}")
+    if not isinstance(meta.get("filename"), str) or not _numero(meta.get("duration_s")):
+        return "metadati senza nome del file o durata"
+    if audio_path is not None and meta["filename"] != Path(audio_path).name:
+        return f"summary di {meta['filename']}, non di {Path(audio_path).name}"
+    if not isinstance(tech.get("levels"), dict) or not isinstance(tech.get("lufs"), dict):
+        return "blocco technical senza levels o lufs"
+    bande = spec.get("bands_schafer")
+    if not isinstance(bande, dict) or not bande or not all(isinstance(v, dict) for v in bande.values()):
+        return "blocco spectral senza bande di Schafer"
+    if not isinstance(spec.get("timbre"), dict):
+        return "blocco spectral senza timbre"
+    nel_summary = sorted(
+        str((v or {}).get("content_sha256", "")) if isinstance(v, dict) else ""
+        for v in (clap.get("custom_vocabularies") or []))
+    if nel_summary != sorted(impronte_vocab or []):
+        return "vocabolari CLAP aggiuntivi diversi da quelli richiesti"
+    return None
+
+
 def impronte_vocabolari(custom_vocab_paths: list[Path] | None) -> list[str]:
     """Impronte SHA-256 dei vocabolari CLAP richiesti, ordinate (v0.22.0)."""
     if not custom_vocab_paths:
@@ -98,55 +157,11 @@ def _summary_cache_valid(audio_path: Path, summary_path: Path,
         return False
     try:
         data = load_json(summary_path)
-        summary_ver = str(data.get("version", ""))
-        current_ver = skill_version()
-        if summary_ver.rsplit(".", 1)[0] != current_ver.rsplit(".", 1)[0]:
-            click.echo(click.style(
-                f"  cache invalidata: summary v{summary_ver or '?'} "
-                f"contro skill v{current_ver}",
-                fg="yellow",
-            ))
-            return False
-        revisione = str(data.get("calc_revision") or summary_ver)
-        if revisione != config.REVISIONE_CALCOLO:
-            click.echo(click.style(
-                f"  cache invalidata: revisione del calcolo {revisione or '?'} "
-                f"contro {config.REVISIONE_CALCOLO}",
-                fg="yellow",
-            ))
-            return False
-        motore = (data.get("ecoacoustic") or {}).get("backend_used") or config.ECO_BACKEND
-        if motore != config.ECO_BACKEND:
-            click.echo(click.style(
-                f"  cache invalidata: motore ecoacustico {motore} "
-                f"contro {config.ECO_BACKEND}",
-                fg="yellow",
-            ))
-            return False
-        mancanti = [b for b in BLOCCHI_RICHIESTI if not isinstance(data.get(b), dict)]
-        if mancanti:
-            click.echo(click.style(
-                f"  cache invalidata: summary senza {', '.join(mancanti)}",
-                fg="yellow",
-            ))
-            return False
-        spenti = [b for b in ("semantic", "clap") if not data[b].get("enabled")]
-        if spenti:
-            click.echo(click.style(
-                f"  cache invalidata: {', '.join(spenti)} non eseguiti nel summary",
-                fg="yellow",
-            ))
-            return False
-        nel_summary = sorted(
-            str((v or {}).get("content_sha256", ""))
-            for v in (data["clap"].get("custom_vocabularies") or []))
-        if nel_summary != sorted(impronte_vocab or []):
-            click.echo(click.style(
-                "  cache invalidata: vocabolari CLAP aggiuntivi diversi da quelli richiesti",
-                fg="yellow",
-            ))
-            return False
     except Exception:
+        return False
+    motivo = motivo_summary_non_valido(data, audio_path, impronte_vocab)
+    if motivo:
+        click.echo(click.style(f"  cache invalidata: {motivo}", fg="yellow"))
         return False
     return True
 
@@ -195,6 +210,18 @@ def _run_or_reuse_analyze(
     riusciti: list[tuple[Path, Path]] = []
     falliti: list[dict] = []
     impronte = impronte_vocabolari(custom_vocab_paths)
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-b). Due file con
+    # lo stesso nome di uscita (brano.wav e brano.mp3, «a b.wav» e
+    # «a_b.wav») scrivevano lo stesso summary; il report si ferma prima
+    # dell'analisi e li elenca.
+    per_base: dict[str, list[str]] = {}
+    for audio in audio_paths:
+        per_base.setdefault(safe_filename(audio.stem), []).append(audio.name)
+    collisioni = {b: nomi for b, nomi in per_base.items() if len(nomi) > 1}
+    if collisioni:
+        elenco = "; ".join(f"{', '.join(n)} -> {b}_summary.json" for b, n in collisioni.items())
+        raise click.ClickException(
+            "File con lo stesso nome di uscita, da rinominare prima del report: " + elenco)
     for i, audio in enumerate(audio_paths, 1):
         base = safe_filename(audio.stem)
         expected_summary = output_dir / f"{base}_summary.json"
@@ -230,11 +257,21 @@ def _run_or_reuse_analyze(
                 custom_vocab_paths=custom_vocab_paths,
             )
             summary_json = r.get("summary_json")
-            if summary_json:
-                riusciti.append((audio, Path(summary_json)))
-            else:
+            if not summary_json:
                 falliti.append({"file": audio.name,
                                 "errore": "analisi senza summary JSON"})
+            else:
+                # v0.22.0 (rilievo N12-a), anche un summary appena prodotto
+                # passa dal controllo della cache prima di entrare nel report.
+                try:
+                    motivo = motivo_summary_non_valido(
+                        load_json(Path(summary_json)), audio, impronte)
+                except Exception as exc:  # noqa: BLE001
+                    motivo = f"summary illeggibile: {exc}"
+                if motivo:
+                    falliti.append({"file": audio.name, "errore": motivo})
+                else:
+                    riusciti.append((audio, Path(summary_json)))
             # v0.19.3 (C4): tempo totale per file nel log del corpus.
             click.echo(click.style(
                 f"  completato in {time.perf_counter() - t_file:.0f}s",
@@ -308,21 +345,24 @@ def run_corpus_report(
     # 6. Carica i summary. v0.22.0 (revisione di Astra sulla 0.21.0, rilievo
     # N12): conteggio e durata valgono per i soli file che il report
     # rappresenta, e i metadati dicono richiesti, analizzati e falliti.
-    durata_per_file = dict(zip(audio_paths, durations))
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-c), la durata del
+    # report è quella scritta nei summary rappresentati; la stima iniziale
+    # serve solo alla conferma.
     summaries: list[dict] = []
     summary_paths: list[Path] = []
     durata_analizzati = 0.0
     for audio, p in riusciti:
         try:
-            summaries.append(load_json(p))
+            dati = load_json(p)
         except Exception as e:
             click.echo(click.style(
                 f"Avviso: impossibile caricare {p.name}: {e}", fg="yellow"
             ))
             falliti.append({"file": audio.name, "errore": f"summary illeggibile: {e}"})
             continue
+        summaries.append(dati)
         summary_paths.append(p)
-        durata_analizzati += durata_per_file.get(audio, 0.0)
+        durata_analizzati += float(dati["metadata"]["duration_s"])
     if not summaries:
         raise click.ClickException(
             "Nessun summary JSON leggibile. Controllare gli errori di analisi sopra."

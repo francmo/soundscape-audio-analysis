@@ -1023,6 +1023,7 @@ def enrich_cmd(annotation_path: Path, summary_path: Path, out_path: Path | None)
     annotazione il blocco analysis (levels, spectral, tags, timeFields,
     dynamicForm) preservando tutti gli altri blocchi (round-trip senza perdita).
     """
+    import json
     from . import interchange, serialization, load_annotation
 
     summary = serialization.load(summary_path)
@@ -1030,16 +1031,18 @@ def enrich_cmd(annotation_path: Path, summary_path: Path, out_path: Path | None)
         click.echo(click.style(f"summary.json malformato: {summary_path}", fg="red"), err=True)
         sys.exit(1)
 
-    out = interchange.enrich_annotation_file(
-        annotation_path, summary, out_path=out_path,
-        engine_version=summary.get("version"),
-        summary_ref=summary_path.name,
-    )
-    # Rilettura col reader della skill: deve accettare 1.x e preservare i blocchi.
+    # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo R12-a). I controlli
+    # stanno in enrich_annotation_file, prima della scrittura; un errore lascia
+    # l'originale com'era ed esce con codice 1.
     try:
-        load_annotation.load_annotation(str(out))
-    except Exception as exc:  # noqa: BLE001 - solo avviso, non blocca la scrittura
-        click.echo(click.style(f"Avviso: rilettura reader fallita: {exc}", fg="yellow"), err=True)
+        out = interchange.enrich_annotation_file(
+            annotation_path, summary, out_path=out_path,
+            engine_version=summary.get("version"),
+            summary_ref=summary_path.name,
+        )
+    except (load_annotation.AnnotationSchemaError, json.JSONDecodeError) as exc:
+        click.echo(click.style(f"Annotazione non arricchita: {exc}", fg="red"), err=True)
+        sys.exit(1)
     click.echo(click.style(f"Annotazione arricchita (analysis v1.2): {out}", fg="green", bold=True))
 
 

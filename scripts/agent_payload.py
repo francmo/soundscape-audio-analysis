@@ -248,6 +248,11 @@ def build_agent_payload(summary: dict, narrative_md: str) -> dict:
             "lra": tech.get("lufs", {}).get("lra"),
             "clipping_verdict": tech.get("clipping", {}).get("verdict"),
             "dc_offset_verdict": tech.get("dc_offset", {}).get("verdict"),
+            # v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N05). Origine
+            # delle due diagnosi e picco del file, distinto da quello di analisi.
+            "clipping_source": tech.get("clipping", {}).get("source"),
+            "dc_offset_source": tech.get("dc_offset", {}).get("source"),
+            "sample_peak_native_dbfs": tech.get("levels", {}).get("sample_peak_native_dbfs"),
             "hum_overall": hum.get("overall_verdict", "n.d."),
         },
         "spectral": {

@@ -89,10 +89,7 @@ def test_enrich_scrive_json_standard_e_valido_per_lo_schema(tmp_path):
     jsonschema = pytest.importorskip("jsonschema")
     from scripts.interchange import enrich_annotation_file
     ann = tmp_path / "silenzio.annotation.json"
-    base = _annotazione_base()
-    # Un blocco sconosciuto con un NaN, come lo legge json.loads di Python.
-    base["campoFuturo"] = {"misura": float("nan")}
-    ann.write_text(json.dumps(base), encoding="utf-8")
+    ann.write_text(json.dumps(_annotazione_base()), encoding="utf-8")
     summary = {
         "version": "0.22.0",
         "technical": {
@@ -108,9 +105,57 @@ def test_enrich_scrive_json_standard_e_valido_per_lo_schema(tmp_path):
     assert "truePeakDb" not in livelli
     assert livelli["lufsIntegrated"] == -70.0
     assert dati["analysis"]["spectral"]["bandsSchafer"] == {"Bass": 0.4}
-    assert dati["campoFuturo"] == {"misura": None}
     schema = json.loads(SCHEMA_V12.read_text(encoding="utf-8"))
     jsonschema.validate(dati, schema)
+
+
+def test_enrich_rifiuta_un_annotazione_con_valori_non_finiti(tmp_path):
+    """Revisione di Astra sulla 0.22.0, rilievo R12-a. Un NaN nell'annotazione,
+    che json di Python accetta, diventava null e rendeva il file illeggibile
+    al lettore della skill; ora l'arricchimento si ferma e l'originale resta
+    com'era."""
+    from scripts.interchange import enrich_annotation_file
+    from scripts.load_annotation import AnnotationSchemaError
+    base = _annotazione_base()
+    base["audio"]["durationSeconds"] = float("nan")
+    ann = tmp_path / "nan.annotation.json"
+    testo = json.dumps(base)
+    ann.write_text(testo, encoding="utf-8")
+    with pytest.raises(AnnotationSchemaError, match="durationSeconds"):
+        enrich_annotation_file(ann, {"version": "0.22.0"})
+    assert ann.read_text(encoding="utf-8") == testo
+
+
+def test_enrich_rifiuta_una_major_diversa_senza_toccare_l_originale(tmp_path):
+    """Revisione di Astra sulla 0.22.0, rilievo R12-a. Una versione 2.0 veniva
+    rietichettata 1.2 prima di ogni controllo."""
+    from scripts.interchange import enrich_annotation_file
+    from scripts.load_annotation import AnnotationSchemaError
+    base = _annotazione_base()
+    base["schemaVersion"] = "2.0"
+    ann = tmp_path / "v2.annotation.json"
+    testo = json.dumps(base)
+    ann.write_text(testo, encoding="utf-8")
+    with pytest.raises(AnnotationSchemaError):
+        enrich_annotation_file(ann, {"version": "0.22.0"})
+    assert ann.read_text(encoding="utf-8") == testo
+
+
+def test_enrich_scarta_punteggi_non_finiti_e_campi_non_numerici():
+    """Revisione di Astra sulla 0.22.0, rilievo R12-b. Un punteggio NaN
+    diventava 1, gli infiniti 1 e 0, e stringhe e booleani passavano nei
+    campi numerici."""
+    from scripts.interchange import build_analysis_block
+    summary = {
+        "technical": {"levels": {"peak_dbfs": "-3", "rms_dbfs": True, "crest_db": 6.0},
+                      "lufs": {}},
+        "clap": {"top_global": [{"label": "pioggia", "score": float("nan")},
+                                {"label": "vento", "score": float("inf")},
+                                {"label": "mare", "score": 0.4}]},
+    }
+    blocco = build_analysis_block(summary)
+    assert blocco["levels"] == {"crestDb": 6.0}
+    assert blocco["tags"] == [{"label": "mare", "score": 0.4, "source": "clap"}]
 
 
 def test_payload_agente_json_standard(tmp_path):

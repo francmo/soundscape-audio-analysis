@@ -18,12 +18,23 @@ def _fixtures():
     ensure_fixtures()
 
 
-def summary_completo(versione: str, revisione: str) -> dict:
-    """Summary con i blocchi che il report di corpus legge (v0.22.0)."""
-    return {"version": versione, "calc_revision": revisione,
-            "metadata": {"filename": "file.wav"}, "technical": {}, "spectral": {},
-            "ecoacoustic": {}, "semantic": {"enabled": True},
-            "clap": {"enabled": True}}
+def summary_completo(versione: str, revisione: str, **cambi) -> dict:
+    """Summary valido per il report di corpus (v0.22.0, revisione di Astra
+    sulla 0.22.0, rilievi N12-a e N12-d): i blocchi e le chiavi che report,
+    grafici e tabelle leggono, coi motori predefiniti. Le prove cambiano un
+    campo solo."""
+    from scripts import config
+    s = {"version": versione, "calc_revision": revisione,
+         "metadata": {"filename": "file.wav", "duration_s": 3.0},
+         "technical": {"levels": {"dynamic_range_db": 20.0},
+                       "lufs": {"integrated_lufs": -23.0}},
+         "spectral": {"bands_schafer": {"Mid": {"energy_pct": 50.0}},
+                      "timbre": {"spectral_centroid_hz": 1000.0}},
+         "ecoacoustic": {"backend_used": config.ECO_BACKEND},
+         "semantic": {"enabled": True, "backend": config.SEMANTIC_BACKEND},
+         "clap": {"enabled": True}}
+    s.update(cambi)
+    return s
 
 
 def test_iter_audio_paths(tmp_path):
@@ -88,9 +99,13 @@ def test_summary_cache_valid_same_minor_different_patch(tmp_path):
 
 
 def test_summary_cache_valid_false_when_audio_newer(tmp_path):
+    """v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-d), da un
+    summary valido, così la prova cade togliendo il controllo del tempo."""
+    from scripts import config
+    from scripts.version import skill_version
     audio = tmp_path / "file.wav"
     summary = tmp_path / "file_summary.json"
-    summary.write_text("{}")
+    summary.write_text(json.dumps(summary_completo(skill_version(), config.REVISIONE_CALCOLO)))
     # Tocca l'audio dopo: summary è più vecchio
     import time
     time.sleep(0.02)
@@ -217,8 +232,15 @@ def _summary_recente(tmp_path, contenuto: dict):
 def test_cache_invalida_su_un_summary_della_0210(tmp_path):
     """Rilievo N01 di Astra. La 0.21.1 cambia valori nei casi limite e ha la
     stessa minor della 0.21.0, quindi la regola sulla sola minor riusava i
-    summary della 0.21.0 nei report nuovi."""
-    audio, summary = _summary_recente(tmp_path, {"version": "0.21.0"})
+    summary della 0.21.0 nei report nuovi. v0.22.0 (revisione di Astra sulla
+    0.22.0, rilievo N12-d), stessa minor della versione corrente e revisione
+    del calcolo diversa, così la prova cade togliendo quel controllo."""
+    from scripts import config
+    from scripts.version import skill_version
+    minor = skill_version().rsplit(".", 1)[0]
+    audio, summary = _summary_recente(tmp_path, summary_completo(
+        f"{minor}.0", f"{minor}.0-precedente"))
+    assert config.REVISIONE_CALCOLO != f"{minor}.0-precedente"
     assert not rc._summary_cache_valid(audio, summary)
 
 
@@ -229,9 +251,9 @@ def test_cache_invalida_con_un_altro_motore(tmp_path):
     from scripts import config
     from scripts.version import skill_version
     altro = "maad" if config.ECO_BACKEND != "maad" else "legacy"
-    audio, summary = _summary_recente(tmp_path, {
-        "version": skill_version(), "calc_revision": config.REVISIONE_CALCOLO,
-        "ecoacoustic": {"backend_used": altro}})
+    audio, summary = _summary_recente(tmp_path, summary_completo(
+        skill_version(), config.REVISIONE_CALCOLO,
+        ecoacoustic={"backend_used": altro}))
     assert not rc._summary_cache_valid(audio, summary)
 
 

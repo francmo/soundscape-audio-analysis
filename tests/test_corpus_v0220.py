@@ -27,11 +27,8 @@ def _fixtures():
 
 
 def _summary_completo(**extra) -> dict:
-    s = {"version": skill_version(), "calc_revision": config.REVISIONE_CALCOLO,
-         "metadata": {"filename": "file.wav"}, "technical": {}, "spectral": {},
-         "ecoacoustic": {}, "semantic": {"enabled": True}, "clap": {"enabled": True}}
-    s.update(extra)
-    return s
+    from tests.test_report_cmd import summary_completo
+    return summary_completo(skill_version(), config.REVISIONE_CALCOLO, **extra)
 
 
 def _summary_recente(tmp_path, contenuto: dict):
@@ -77,9 +74,23 @@ def test_cache_invalida_su_un_summary_incompleto(tmp_path):
     assert not rc._summary_cache_valid(audio, summary)
 
 
-@pytest.mark.parametrize("blocco", ["semantic", "clap"])
-def test_cache_invalida_con_semantica_o_clap_spenti(tmp_path, blocco):
-    audio, summary = _summary_recente(tmp_path, _summary_completo(**{blocco: {"enabled": False}}))
+@pytest.mark.parametrize("cambio", [
+    {"semantic": {"enabled": False, "backend": "panns"}},
+    {"clap": {"enabled": False}},
+    {"clap": {"enabled": "false"}},
+    {"semantic": {"enabled": True, "backend": "yamnet"}},
+    {"technical": {}},
+    {"spectral": {"bands_schafer": {"Mid": None}, "timbre": {}}},
+    {"ecoacoustic": {}},
+    {"metadata": {"filename": "altro.wav", "duration_s": 3.0}},
+])
+def test_cache_invalida_su_un_summary_non_valido(tmp_path, cambio):
+    """Revisione di Astra sulla 0.21.0, rilievo N12, e sulla 0.22.0, rilievo
+    N12-a. Un campo solo cambiato rispetto a un summary valido: semantica o
+    CLAP spente, anche con «false» come stringa, backend YAMNet mentre il PDF
+    dichiara PANNs, blocchi vuoti, bande con una voce nulla, motore non
+    dichiarato, summary di un altro file."""
+    audio, summary = _summary_recente(tmp_path, _summary_completo(**cambio))
     assert not rc._summary_cache_valid(audio, summary)
 
 
@@ -119,6 +130,9 @@ def test_report_conta_i_soli_file_analizzati(tmp_path, monkeypatch):
         return vero(**kw)
 
     monkeypatch.setattr(cli, "_analyze_single", analisi)
+    # Revisione di Astra sulla 0.22.0, rilievo N12-c. La durata del report
+    # viene dai summary rappresentati anche quando la stima iniziale manca.
+    monkeypatch.setattr(rc, "_estimate_duration_s", lambda p: 0.0)
     out = tmp_path / "out"
     meta = rc.run_corpus_report(folder=corpus, output_dir=out, corpus_title="Prova",
                                 rerun=True, yes=True, model="opus", no_synth=True)
@@ -132,6 +146,7 @@ def test_report_conta_i_soli_file_analizzati(tmp_path, monkeypatch):
     from pypdf import PdfReader
     testo = PdfReader(meta["pdf_path"]).pages[0].extract_text()
     assert "2 su 3 richiesti" in testo and "sine_50hz.wav" in testo
+    assert "Durata totale: 7 s" in testo
 
 
 # ===========================================================================
@@ -178,3 +193,52 @@ def test_guardia_confronto_con_un_profilo_letterario():
                "dynamic": {"dynamic_range_db": 20.0}}
     out = compare_to_profile({"spectral": {}, "technical": {}}, profilo)
     assert "profile_stale" not in out
+
+
+def test_report_fermo_su_nomi_di_uscita_uguali(tmp_path, monkeypatch):
+    """Revisione di Astra sulla 0.22.0, rilievo N12-b. «a b.wav» e «a_b.wav»
+    scrivevano lo stesso summary, e il report poteva rappresentare due volte
+    lo stesso audio; ora si ferma prima dell'analisi e li elenca."""
+    import click
+    from scripts import cli
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    for nome in ("a b.wav", "a_b.wav"):
+        shutil.copy(FIXTURES_DIR / "pink_noise.wav", corpus / nome)
+
+    def analisi(**kw):
+        raise RuntimeError("analisi da non eseguire")
+
+    monkeypatch.setattr(cli, "_analyze_single", analisi)
+    with pytest.raises(click.ClickException, match="stesso nome di uscita"):
+        rc.run_corpus_report(folder=corpus, output_dir=tmp_path / "out", corpus_title="Prova",
+                             rerun=True, yes=True, model="opus", no_synth=True)
+
+
+def test_radar_di_corpus_estremi_sui_soli_valori_misurati(tmp_path, monkeypatch):
+    """Revisione di Astra sulla 0.22.0, rilievo W0211-R09-b. Il radar di
+    corpus metteva 0 al posto di un valore mancante prima di calcolare
+    minimo e massimo; con ACI 100, 200 e mancante i raggi erano 0,5, 1 e 0,
+    ora 0, 1 e metà raggio, col titolo che lo dichiara."""
+    from matplotlib.projections.polar import PolarAxes
+    from scripts import comparison_plots as cp
+    tracciati, titoli = [], []
+    orig_plot, orig_titolo = PolarAxes.plot, PolarAxes.set_title
+
+    def cattura_plot(self, *a, **k):
+        tracciati.append(list(a[1]))
+        return orig_plot(self, *a, **k)
+
+    def cattura_titolo(self, testo, *a, **k):
+        titoli.append(testo)
+        return orig_titolo(self, testo, *a, **k)
+
+    monkeypatch.setattr(PolarAxes, "plot", cattura_plot)
+    monkeypatch.setattr(PolarAxes, "set_title", cattura_titolo)
+    summaries = [{"metadata": {"filename": f"{n}.wav"},
+                  "ecoacoustic": {"aci": aci, "bi": 10.0, "bi_unit": "dB·kHz",
+                                  "ndsi": {"ndsi": 0.1}, "h_entropy": {"h_total": 0.5}}}
+                 for n, aci in (("a", 100.0), ("b", 200.0), ("c", None))]
+    cp.plot_ecoacoustic_radar(cp.extract_entries(summaries), tmp_path / "radar.png")
+    assert [t[0] for t in tracciati] == pytest.approx([0.0, 1.0, 0.5])
+    assert "non disponibili" in titoli[-1]

@@ -101,10 +101,15 @@ def test_formato_con_perdita_letto_con_ffmpeg(tmp_path):
     from scripts.technical import statistiche_native
     wav = _stereo_tosato(tmp_path)
     mp3 = tmp_path / "tosato.mp3"
+    # Revisione di Astra sulla 0.22.0, rilievo N12, si salta solo se il
+    # codificatore manca davvero, e un altro errore fa cadere la prova.
+    codificatori = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"],
+                                  capture_output=True, text=True).stdout
+    if "libmp3lame" not in codificatori:
+        pytest.skip("codificatore MP3 assente")
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(wav),
                         "-codec:a", "libmp3lame", "-b:a", "192k", str(mp3)])
-    if r.returncode != 0:
-        pytest.skip("codificatore MP3 assente")
+    assert r.returncode == 0
     stat = statistiche_native(mp3)
     assert stat["channels"] == 2 and stat["sr"] == SR_NATIVO
     assert stat["frames"] == pytest.approx(2 * SR_NATIVO, abs=3000)
@@ -127,8 +132,11 @@ def test_tabelle_del_pdf_con_picco_del_file_e_canali(tmp_path):
     styles = report_styles.build_styles(report_styles.register_fonts())
     livelli = str(_build_livelli_table(tech, styles)._cellvalues)
     assert "Picco del file" in livelli and "frequenza nativa" in livelli
-    diagnosi = str(_build_diagnosi_table(tech, {}, styles)._cellvalues)
-    assert "per canale" in diagnosi
+    celle = _build_diagnosi_table(tech, {}, styles)._cellvalues
+    # Revisione di Astra sulla 0.22.0, rilievo N12, la riga del clipping da
+    # sola, perché «per canale» può venire anche dalla riga del DC.
+    clipping = next(str(r[1]) for r in celle if "Clipping" in str(r[0]))
+    assert "per canale" in clipping
 
 
 # --- Prova di guardia, passa anche sulla 0.21.1 ---------------------------
@@ -142,3 +150,169 @@ def test_guardia_mono_pulito_senza_difetti(tmp_path):
     assert tech["clipping"]["verdict"] == "assente"
     assert tech["clipping"]["samples"] == 0
     assert tech["dc_offset"]["verdict"] == "ok"
+
+
+# --- Revisione di Astra sulla 0.22.0 (lotto X0220), prove nuove -------------
+
+def test_campioni_non_finiti_rendono_la_diagnosi_non_valutabile():
+    """Rilievo N03. Con un NaN nel primo canale il DC valeva NaN, il
+    confronto con la soglia era falso e il verdetto usciva «ok» anche col
+    secondo canale oltre soglia; ora i non finiti si contano a parte, il DC
+    del secondo canale resta misurato e l'esito è «non valutabile»."""
+    from scripts.technical import clipping_nativo, dc_offset_nativo, statistiche_native
+    dati = np.column_stack([np.zeros(1000), np.full(1000, 0.02)]).astype(np.float32)
+    dati[10, 0] = np.nan
+    for ordine in (dati, dati[:, ::-1]):
+        nat = statistiche_native(data=ordine, sr=SR_NATIVO)
+        assert nat["non_finite_samples"] == 1
+        dc = dc_offset_nativo(nat)
+        assert dc["verdict"] == "non valutabile"
+        assert 0.02 in [pytest.approx(v) for v in dc["per_channel"]]
+        assert clipping_nativo(nat)["verdict"] == "non valutabile"
+
+
+def test_ripiego_su_un_downmix_vuoto_non_valutabile(tmp_path):
+    """Rilievo N03. Senza campioni il ripiego dava zero campioni tosati e DC
+    zero, cioè un verdetto pulito."""
+    tech = technical_summary(tmp_path / "assente.wav", np.zeros(0, dtype=np.float32))
+    assert tech["clipping"]["verdict"] == "non valutabile"
+    assert tech["dc_offset"]["verdict"] == "non valutabile"
+
+
+def test_flusso_troncato_ed_errori_di_ffmpeg(tmp_path, monkeypatch):
+    """Rilievo N04. Un frame incompleto in coda passava come misura valida,
+    un errore d'avvio sfuggiva al ripiego, e l'errore di ffmpeg si perdeva."""
+    import subprocess as sp
+    from scripts import technical
+    from scripts.technical import LetturaNativaNonRiuscita, statistiche_native
+    path = _stereo_tosato(tmp_path)
+
+    class Processo:
+        def __init__(self, dati, codice, errore=b""):
+            import io
+            self.stdout = io.BytesIO(dati)
+            self.codice = codice
+            self.errore = errore
+
+        def wait(self):
+            return self.codice
+
+        def kill(self):
+            pass
+
+    vero = sp.Popen
+
+    def finto(dati, codice, errore=b""):
+        # Sostituisce il solo flusso f32le delle statistiche native; gli altri
+        # processi (ebur128 del LUFS) restano veri.
+        def popen(cmd, *a, **k):
+            if "f32le" not in cmd:
+                return vero(cmd, *a, **k)
+            if errore:
+                k["stderr"].write(errore)
+            return Processo(dati, codice)
+        return popen
+
+    validi = np.zeros((4, 2), dtype="<f4").tobytes()
+    monkeypatch.setattr(technical.subprocess, "Popen", finto(validi + b"\x00", 0))
+    with pytest.raises(LetturaNativaNonRiuscita, match="troncato"):
+        statistiche_native(path, canali=2, sr=SR_NATIVO)
+    monkeypatch.setattr(technical.subprocess, "Popen", finto(validi, 1, b"decodifica interrotta"))
+    with pytest.raises(LetturaNativaNonRiuscita, match="decodifica interrotta"):
+        statistiche_native(path, canali=2, sr=SR_NATIVO)
+
+    def non_parte(cmd, *a, **k):
+        if "f32le" not in cmd:
+            return vero(cmd, *a, **k)
+        raise OSError("eseguibile mancante")
+    monkeypatch.setattr(technical.subprocess, "Popen", non_parte)
+    y, _ = load_audio_mono(path)
+    tech = technical_summary(path, y, canali=2, sr_nativo=SR_NATIVO)
+    assert "avvio di ffmpeg non riuscito" in tech["clipping"]["source"]
+    assert "downmix" in tech["dc_offset"]["source"]
+
+
+def test_soglia_del_conteggio_conservata():
+    """Rilievo N06. La soglia del conteggio restava fuori dalle statistiche e
+    il blocco del clipping dichiarava quella di serie."""
+    from scripts.technical import clipping_nativo, statistiche_native
+    nat = statistiche_native(data=np.array([[0.95]], dtype=np.float32), sr=SR_NATIVO, soglia=0.90)
+    clip = clipping_nativo(nat)
+    assert clip["samples"] == 1 and clip["threshold"] == pytest.approx(0.90)
+
+
+def test_pdf_e_payload_dicono_l_origine_della_diagnosi(tmp_path, monkeypatch):
+    """Rilievo N05. Col ripiego sul downmix il PDF mostrava solo valore ed
+    esito, e il payload solo i verdetti."""
+    from scripts import technical
+    from scripts.report_pdf import _build_diagnosi_table
+    from scripts.agent_payload import build_agent_payload
+    path = _stereo_tosato(tmp_path)
+    vero = technical.subprocess.Popen
+
+    def non_parte(cmd, *a, **k):
+        if "f32le" not in cmd:
+            return vero(cmd, *a, **k)
+        raise OSError("eseguibile mancante")
+    monkeypatch.setattr(technical.subprocess, "Popen", non_parte)
+    y, _ = load_audio_mono(path)
+    tech = technical_summary(path, y, canali=2, sr_nativo=SR_NATIVO)
+    styles = report_styles.build_styles(report_styles.register_fonts())
+    celle = _build_diagnosi_table(tech, {}, styles)._cellvalues
+    esito = {nome: next(str(r[2]) for r in celle if nome in str(r[0]))
+             for nome in ("Clipping", "Offset DC")}
+    assert "misura sul downmix" in esito["Clipping"]
+    assert "misura sul downmix" in esito["Offset DC"]
+    payload = build_agent_payload({"technical": tech, "metadata": {"filename": "x.wav"}}, "")
+    assert "downmix" in payload["technical"]["clipping_source"]
+
+
+def test_percorsi_coincidono_oltre_un_blocco_col_difetto_in_coda(tmp_path):
+    """Revisione di Astra sulla 0.22.0, rilievo N12. Il confronto fra i
+    percorsi passava su conteggi nulli e sotto un blocco; qui 1,2 milioni di
+    frame, oltre il blocco di 2^20, con 500 campioni tosati in coda al solo
+    canale destro."""
+    from scripts.io_loader import load_audio_bundle
+    from scripts.technical import statistiche_native
+    rng = np.random.default_rng(5)
+    n = 1_200_000
+    dati = 0.1 * rng.standard_normal((n, 2))
+    dati[-500:, 1] = 1.0
+    path = tmp_path / "lungo.wav"
+    sf.write(path, dati, SR_NATIVO, subtype="PCM_16")
+    letti, sr = sf.read(path, always_2d=True, dtype="float32")
+    da_ffmpeg = statistiche_native(path)
+    for stat in (statistiche_native(data=letti, sr=sr),
+                 load_audio_bundle(path, channels_meta=2, want_panns=False,
+                                   want_clap=False)["nativi"]):
+        assert stat["frames"] == da_ffmpeg["frames"] == n
+        assert stat["clipped_per_channel"] == da_ffmpeg["clipped_per_channel"]
+        assert stat["peak_per_channel"] == pytest.approx(da_ffmpeg["peak_per_channel"], abs=1e-7)
+    assert da_ffmpeg["clipped_per_channel"][1] >= 500
+
+
+def test_la_cli_usa_le_statistiche_del_bundle(tmp_path, monkeypatch):
+    """Revisione di Astra sulla 0.22.0, rilievo N12. Per un WAV la CLI deve
+    prendere le statistiche native dal bundle, senza una seconda decodifica
+    con ffmpeg."""
+    from scripts import cli, technical
+    vere = technical.statistiche_native
+    chiamate = []
+
+    def spia(path=None, **k):
+        chiamate.append("dati" if k.get("data") is not None else "ffmpeg")
+        return vere(path, **k)
+
+    monkeypatch.setattr(technical, "statistiche_native", spia)
+    wav = _stereo_tosato(tmp_path)
+    (tmp_path / "out").mkdir()
+    r = cli._analyze_single(audio_path=wav, output_dir=tmp_path / "out", do_semantic=False,
+                            do_birdnet=False, ecoacoustic_mode="basic", do_agent=False,
+                            multichannel_mode="auto", report_format="json",
+                            compare_mode="none", lang="it", do_clap=False,
+                            narrative_mode="none", no_graphics=True)
+    assert chiamate == ["dati"]
+    import json as _json
+    summary = _json.loads(open(r["summary_json"], encoding="utf-8").read())
+    assert summary["technical"]["clipping"]["verdict"] == "presente"
+    assert summary["technical"]["clipping"]["source"].startswith("segnale nativo")

@@ -3,7 +3,7 @@
 Documento unico per orientarsi: cosa fa la skill oggi, cosa e' pianificato,
 chi fa cosa. Aggiornato a ogni release.
 
-**Versione corrente**: 0.22.0 (16 dicembre 2026), revisione del calcolo 0.22.0
+**Versione corrente**: 0.22.0 (17 dicembre 2026, DOI di versione 10.5281/zenodo.25318141), revisione del calcolo 0.22.0
 **Test suite**: suite leggera 601 passed + 1 skipped (34 deselezionati per nome, i test dei modelli PANNs e CLAP; le prove del report di corpus analizzano comunque le fixture coi modelli reali), suite intera 634 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
 **Branch**: `main`
 **Aggiornamento ROADMAP**: 16 dicembre 2026 (v0.22.0, punti rimandati della

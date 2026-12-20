@@ -126,6 +126,7 @@ def test_guardia_cache_valida_su_un_summary_completo(tmp_path):
 # Report di corpus con un file fallito (rilievo N12)
 # ===========================================================================
 
+@pytest.mark.models
 def test_report_conta_i_soli_file_analizzati(tmp_path, monkeypatch):
     """n_files e durata venivano dalla scansione iniziale, anche con file
     esclusi dal calcolo."""

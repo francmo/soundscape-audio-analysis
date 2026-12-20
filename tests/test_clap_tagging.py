@@ -60,6 +60,7 @@ def test_vocabulary_load():
         assert cat in cats, f"categoria '{cat}' mancante nel vocabolario v1.8"
 
 
+@pytest.mark.models
 @pytest.mark.skipif(not CLAP_CHECKPOINT_FILE.exists(),
                      reason="Checkpoint CLAP non scaricato")
 def test_clap_summary_smoke():
@@ -79,6 +80,7 @@ def test_clap_summary_smoke():
     assert len(out["top_global"]) > 0
 
 
+@pytest.mark.models
 @pytest.mark.skipif(not CLAP_CHECKPOINT_FILE.exists(),
                      reason="Checkpoint CLAP non scaricato")
 def test_clap_embeddings_encoded_when_requested():

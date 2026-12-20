@@ -396,6 +396,7 @@ def test_agent_payload_speech_minimal_when_disabled():
     assert payload["speech"]["segments"] == []
 
 
+@pytest.mark.models
 @pytest.mark.skipif(
     not (FIXTURES_DIR / "speech_italian.wav").exists(),
     reason="Fixture speech_italian.wav non disponibile. Vedi piano v0.5.0 "

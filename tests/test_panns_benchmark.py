@@ -31,6 +31,7 @@ def _mps_available() -> bool:
         return False
 
 
+@pytest.mark.models
 @pytest.mark.skipif(
     os.environ.get("SOUNDSCAPE_BENCHMARK") != "1",
     reason="Benchmark saltato. Per eseguirlo: SOUNDSCAPE_BENCHMARK=1 pytest -s",

@@ -38,6 +38,7 @@ def test_get_classifier_unknown_backend():
         get_classifier("nonexistent")
 
 
+@pytest.mark.models
 def test_panns_classifier_result_shape():
     """Smoke test: la classificazione ritorna ClassificationResult coerente."""
     y, sr = load_audio_mono(FIXTURES_DIR / "transient_dense.wav")
@@ -58,6 +59,7 @@ def test_panns_classifier_result_shape():
         assert 0 <= t["score"] <= 1
 
 
+@pytest.mark.models
 def test_semantic_summary_panns_backend():
     """Il summary completo con backend=panns contiene precheck e classifier."""
     out = semantic_summary(FIXTURES_DIR / "transient_dense.wav",
@@ -72,6 +74,7 @@ def test_semantic_summary_panns_backend():
     assert "timeline" in cls
 
 
+@pytest.mark.models
 def test_panns_timeline_on_silence_low_applies_precheck():
     """Regressione anti 97% Silence: il pre-check attiva su file sotto soglia."""
     out = semantic_summary(FIXTURES_DIR / "silence_low.wav",
@@ -92,6 +95,7 @@ def test_semantic_summary_disabled():
     assert not out["enabled"]
 
 
+@pytest.mark.models
 def test_panns_uses_mps_when_available():
     """v0.3.2: su Apple Silicon con MPS, PANNs deve caricare su MPS
     invece di forzare CPU come faceva v0.3.1."""
@@ -109,6 +113,7 @@ def test_panns_uses_mps_when_available():
     )
 
 
+@pytest.mark.models
 def test_panns_result_consistent_mps_vs_cpu():
     """Gli output MPS e CPU differiscono per aritmetica FP ma devono
     concordare sul top-5 e avere drift numerico contenuto."""

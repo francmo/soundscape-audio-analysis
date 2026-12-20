@@ -125,6 +125,7 @@ def test_summary_cache_valid_false_when_missing(tmp_path):
     assert not rc._summary_cache_valid(audio, summary)
 
 
+@pytest.mark.models
 def test_run_corpus_report_smoke(tmp_path):
     """Smoke test: due fixture audio + no_synth, verifica artefatti prodotti.
 
@@ -174,6 +175,7 @@ def test_run_corpus_report_smoke(tmp_path):
     assert "{CORPUS_TITLE}" not in prompt_text
 
 
+@pytest.mark.models
 def test_merge_markdown_into_pdf(tmp_path):
     """Genera PDF parziale, scrive un markdown fittizio, lancia merge, verifica."""
     corpus_dir = tmp_path / "corpus"

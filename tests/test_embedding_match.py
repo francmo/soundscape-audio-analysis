@@ -21,6 +21,7 @@ def test_phrase_head_strips_gloss():
     assert em.phrase_head("musique anecdotique — registrazione di scene quotidiane") == "musique anecdotique"
 
 
+@pytest.mark.models
 def test_coverage_synonym_vs_unrelated():
     gold = ["sviluppo timbrico", "tariffa della lezione"]
     agent = "Il brano mostra una marcata evoluzione spettrale che trasforma il timbro nel tempo."
@@ -38,6 +39,7 @@ def test_coverage_empty_inputs():
     assert res and res[0].covered is False
 
 
+@pytest.mark.models
 def test_compare_hybrid_recall_ge_lexical():
     """Il metodo hybrid non puo coprire meno termini del solo lessicale."""
     from scripts import benchmark as bench

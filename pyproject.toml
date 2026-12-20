@@ -18,6 +18,9 @@ soundscape = "scripts.cli:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+markers = [
+    "models: prove che usano i modelli scaricati (PANNs, CLAP, Whisper, sentence-transformers); la CI le esclude con -m \"not models\"",
+]
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore::UserWarning",

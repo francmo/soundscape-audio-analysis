@@ -12,7 +12,8 @@ You may obtain a copy of the License at
 
 Il materiale analitico e documentale (vocabolari CLAP italiani,
 tassonomie accademiche, template, feedback su brani di riferimento,
-ROADMAP, CHANGELOG) e' distribuito sotto Creative Commons
+README, ROADMAP, CHANGELOG, immagini in `docs/`, registrazione e risultati
+in `examples/`) è distribuito sotto Creative Commons
 Attribution 4.0 International License (CC BY 4.0). Vedi `LICENSE-CC-BY-4.0`.
 
 Dipendenze runtime con licenze separate:

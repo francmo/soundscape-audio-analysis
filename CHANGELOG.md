@@ -1,5 +1,15 @@
 # Changelog
 
+## [Non rilasciato]
+
+Documenti, esempio e integrazione continua. Il calcolo resta quello della 0.22.0.
+
+- `README.md` in inglese e `README.it.md` in italiano, con installazione e uso da riga di comando, misure, formato del summary, limiti e dati che escono dal computer.
+- `constraints.txt` con le versioni su cui la 0.22.0 è stata provata. Con PyTorch 2.16 il checkpoint di PANNs non si carica, e laion-clap chiede torchvision, che `requirements.txt` non elenca.
+- `examples/` con un minuto di registrazione, summary, grafici e report PDF.
+- `CITATION.cff`, controllato da `tests/test_version.py` insieme ai due README.
+- Marcatore pytest `models` per le 14 prove che usano i modelli scaricati, e workflow `ci.yml` che installa il toolkit su Ubuntu, lancia le altre e analizza l'esempio senza modelli.
+
 ## [0.22.0] - 2026-12-17
 
 Punti rimandati alla v0.21.x dalle revisioni dell'08/12/2026 (Astra sulla prima stesura della 0.21.0, lotto V021; Argon sulla 0.21.0 rilasciata, lotto R0210; Astra sulla prima stesura della 0.21.1, lotto W0211), elencati nell'addendum dell'08/12 del ROADMAP. Le sigle fra parentesi portano il lotto, perché si ripetono fra i lotti. **Cambiano i valori** del motore maad (sui 34 file dell'insieme fissato ACI e BI su 33, ADI su 26 e AEI su 31; il silenzio digitale resta a zero) e la diagnosi tecnica (clipping e DC offset sul segnale nativo, picco del file in una chiave nuova). Il motore legacy, predefinito, tiene i valori della 0.21.1 su tutti i 34 file dell'insieme fissato. La revisione del calcolo passa a 0.22.0, quindi cache dei report e serie di tabulate separano i summary nuovi da quelli della 0.21.x; il contratto interchange v1.2 resta com'è.

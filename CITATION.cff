@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use the toolkit in research or teaching, please cite the software and the working paper below."
+type: software
+title: "Soundscape Audio Analysis"
+abstract: "Python toolkit and Claude Code skill for the technical and compositional analysis of soundscapes, field recordings and electroacoustic music. It measures levels, loudness, spectral bands, timbre, onsets and ecoacoustic indices, tags the recording with PANNs and with an Italian vocabulary for LAION-CLAP, segments its structure and dynamic form, and writes a JSON summary, charts and a PDF report. It shares a controlled vocabulary of 128 terms in eight taxonomies and a JSON interchange format with the Soundscape Annotation Atelier."
+authors:
+  - family-names: Mariano
+    given-names: Francesco
+    orcid: "https://orcid.org/0009-0003-4718-3633"
+version: 0.22.0
+date-released: 2026-12-17
+doi: 10.5281/zenodo.24985918
+license: Apache-2.0
+url: "https://francescomariano.art/en/ricerca/soundscape-annotation/"
+repository-code: "https://github.com/francmo/soundscape-audio-analysis"
+keywords:
+  - soundscape
+  - field recording
+  - electroacoustic music
+  - audio analysis
+  - ecoacoustics
+  - music information retrieval
+  - PANNs
+  - CLAP
+  - Claude Code
+references:
+  - type: report
+    title: "Soundscape Annotation: workflow iterativo, stratificazione interpretativa e calibrazione di una skill di analisi audio in didattica AFAM"
+    authors:
+      - family-names: Mariano
+        given-names: Francesco
+        orcid: "https://orcid.org/0009-0003-4718-3633"
+    year: 2026
+    month: 11
+    institution:
+      name: "Accademia di Belle Arti di Macerata"
+    version: "1.1"
+    doi: 10.5281/zenodo.20282495
+    url: "https://doi.org/10.5281/zenodo.20282495"
+    notes: "Working paper 1.1, 20 November 2026, in Italian with an English edition. The DOI always resolves to the latest version."

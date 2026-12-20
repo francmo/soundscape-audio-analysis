@@ -12,7 +12,8 @@ recording e musica elettroacustica. Skill Claude Code con CLI unificata
 - La versione vive SOLO in `pyproject.toml` ed è letta da
   `scripts/version.py::skill_version`. Mai hardcodare numeri di versione
   nei sorgenti; il guard-rail è `tests/test_version.py` (pyproject, voce in
-  testa al CHANGELOG e BibTeX del README devono coincidere).
+  testa al CHANGELOG, BibTeX dei due README e CITATION.cff devono
+  coincidere).
 - Lo stato di sessione locale sta in `.claude/SESSION_HANDOFF.md`
   (gitignored, assente dal repo pubblico).
 
@@ -29,6 +30,9 @@ bash bin/soundscape version
 # Suite leggera (~1 min), esclude per nome i test dei modelli PANNs e CLAP;
 # le prove del report di corpus analizzano comunque le fixture coi modelli reali
 venv/bin/python -m pytest tests/ -q -k "not panns and not clap_tagging and not semantic_classifier"
+
+# Suite senza modelli scaricati (~30 s), la stessa della CI
+venv/bin/python -m pytest tests/ -q -m "not models"
 ```
 
 ## Convenzioni non negoziabili
@@ -42,7 +46,12 @@ venv/bin/python -m pytest tests/ -q -k "not panns and not clap_tagging and not s
   semantica dei campi 1.x esistenti.
 - Test prima del commit, suite leggera a zero regressioni.
 - Versioning: minor per nuove feature, patch per fix. Bump = pyproject +
-  voce CHANGELOG + BibTeX README (il test di versione li vuole allineati).
+  voce CHANGELOG + BibTeX di README.md e README.it.md + versione e data di
+  CITATION.cff (il test di versione li vuole allineati).
+- Una prova che usa i modelli scaricati (PANNs, CLAP, Whisper,
+  sentence-transformers) porta `@pytest.mark.models`.
+- `README.md` è in inglese, `README.it.md` è la versione italiana con lo
+  stesso ordine; si aggiornano insieme.
 - Privacy: i casi studio didattici compaiono SOLO con pseudonimi (caso A,
   caso B, ...), mai nomi reali nei file tracciati.
 - Tipografia PDF: sfondo bianco, testo nero, font Unicode OFL già registrati

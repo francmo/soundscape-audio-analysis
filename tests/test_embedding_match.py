@@ -4,7 +4,9 @@ import pytest
 
 from scripts import embedding_match as em
 
-pytestmark = pytest.mark.skipif(
+# Solo le prove che caricano il modello chiedono la dipendenza opzionale;
+# le altre girano anche nell'installazione di serie e nella CI.
+serve_il_modello = pytest.mark.skipif(
     not em.is_available(),
     reason="sentence-transformers non installato (feature opzionale)",
 )
@@ -22,6 +24,7 @@ def test_phrase_head_strips_gloss():
 
 
 @pytest.mark.models
+@serve_il_modello
 def test_coverage_synonym_vs_unrelated():
     gold = ["sviluppo timbrico", "tariffa della lezione"]
     agent = "Il brano mostra una marcata evoluzione spettrale che trasforma il timbro nel tempo."
@@ -40,6 +43,7 @@ def test_coverage_empty_inputs():
 
 
 @pytest.mark.models
+@serve_il_modello
 def test_compare_hybrid_recall_ge_lexical():
     """Il metodo hybrid non puo coprire meno termini del solo lessicale."""
     from scripts import benchmark as bench

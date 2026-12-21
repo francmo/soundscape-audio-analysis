@@ -4,11 +4,12 @@
 
 Documenti, esempio e integrazione continua. Il calcolo resta quello della 0.22.0.
 
-- `README.md` in inglese e `README.it.md` in italiano, con installazione e uso da riga di comando, misure, formato del summary, limiti e dati che escono dal computer.
-- `constraints.txt` con le versioni su cui la 0.22.0 è stata provata. Con PyTorch 2.16 il checkpoint di PANNs non si carica, e laion-clap chiede torchvision, che `requirements.txt` non elenca.
+- `README.md` in inglese e `README.it.md` in italiano, con installazione e uso da riga di comando e come skill, misure, formato del summary, scambio con l'Atelier, dati che escono dal computer e limiti noti della 0.22.0.
+- `constraints.txt` con le versioni su cui la 0.22.0 è stata provata. Con PyTorch 2.16 il checkpoint di PANNs non si carica, e `requirements.txt` lascia fuori torchvision, che laion-clap importa, e mistune, che serve ai report; il comando d'installazione dei README li aggiunge.
 - `examples/` con un minuto di registrazione, summary, grafici e report PDF.
-- `CITATION.cff`, controllato da `tests/test_version.py` insieme ai due README.
-- Marcatore pytest `models` per le 14 prove che usano i modelli scaricati, e workflow `ci.yml` che installa il toolkit su Ubuntu, lancia le altre e analizza l'esempio senza modelli.
+- `CITATION.cff` col DOI di concetto e quello della versione. `tests/test_version.py` controlla insieme versione e data della prima voce di release, versione e DOI del BibTeX dei due README e di `CITATION.cff`.
+- Marcatore pytest `models` per le 14 prove che usano i modelli scaricati, e workflow `ci.yml` che installa il toolkit su Ubuntu coi vincoli, lancia le altre e controlla summary, grafici e PDF dell'esempio analizzato senza modelli. Le tre prove locali di `test_embedding_match.py` girano anche senza sentence-transformers.
+- `NOTICE` con le licenze dei modelli scaricati e quella di Matplotlib, `LICENSE-CC-BY-4.0` esteso a README, immagini ed esempio.
 
 ## [0.22.0] - 2026-12-17
 

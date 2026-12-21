@@ -10,43 +10,43 @@ A Python toolkit for the technical and compositional analysis of soundscapes, fi
 
 You give it a recording, or a folder of recordings, and it writes three things.
 
-- **A JSON summary** with every measurement, ready for scripts, statistics and other tools.
-- **Charts** of the signal, the spectrum, the ecoacoustic profile and the form in time.
-- **A PDF report** in Italian that puts numbers, charts and a segmented description on the page.
+- **A JSON summary** with the measurements, ready for scripts, statistics and other tools.
+- **Charts** of the signal, the spectrum, the ecoacoustic profile and how the recording changes over time.
+- **A PDF report** in Italian that brings together measurements, charts and a section-by-section description.
 
-It is made for composers, sound artists, field recordists, teachers and researchers who listen to a place and want measurements to set beside their own listening. It comes from teaching and research at Italian academies of fine arts and conservatories.
+It is designed for composers, sound artists, field recordists, teachers and researchers who want to set what they can measure beside what they hear in a place. It comes from teaching and research at Italian academies of fine arts and conservatories.
 
 ## The example
 
-[`examples/`](examples/) holds one minute recorded in a mountain village in Italy, with the summary, the charts and the report that the toolkit wrote from it. Birds call for forty seconds, then a vehicle passes.
+The [`examples/`](examples/) folder contains a one-minute recording made in an Italian mountain village, along with the JSON summary, charts and PDF report that the toolkit produced from it. Birds call for 40 seconds, and then a vehicle passes.
 
-![Three pages of the PDF report, with the synthesis, the spectral bands and the structural sections](docs/images/report.png)
+![Three pages of the PDF report, with the overview, the spectral bands and the structural sections](docs/images/report.png)
 
-Three pages of the [PDF report](examples/output/mountain-village_report.pdf), with the synthesis, the spectral bands and the sections.
+Three pages from the [PDF report](examples/output/mountain-village_report.pdf), showing the overview, the spectral bands and the structural sections.
 
 ![Energy curve of the example, with short peaks for the bird calls and a climax at 49 seconds](docs/images/dynamic-form.png)
 
 The dynamic form, with the peak of the passing vehicle at 49 seconds.
 
-The boundary between the two sections falls at 40 seconds, biophony prevails in the first and the classifier hears a vehicle in the second. The same example shows where the models go wrong. The classifier calls the birds an owl, and the closest Italian prompt is a Nordic coastal village with gulls, which the summary flags as a likely hallucination.
+The recording splits into two sections at 40 seconds. Biophony dominates the first, and in the second the classifier hears a vehicle. The same example shows where the models go wrong. The classifier calls the birds an owl, and the closest Italian prompt is a Nordic coastal village with gulls, which the summary flags as a likely hallucination.
 
 ## Install
 
-You need Python 3.12, FFmpeg and, for the first download of the PANNs labels, wget. Development and tests run on macOS with Apple silicon, continuous integration on Ubuntu.
+You need Git, Python 3.12, FFmpeg and wget, which fetches the PANNs labels on first use. Development and testing take place on Apple silicon Macs, and the CI workflow targets Ubuntu.
 
 ```sh
-brew install python@3.12 ffmpeg wget              # macOS
-sudo apt install python3.12-venv ffmpeg wget      # Debian and Ubuntu
+brew install git python@3.12 ffmpeg wget                    # macOS
+sudo apt install git python3.12-venv ffmpeg wget            # Ubuntu 24.04
 
 git clone https://github.com/francmo/soundscape-audio-analysis.git
 cd soundscape-audio-analysis
 python3.12 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt torchvision -c constraints.txt
+. venv/bin/activate
+pip install -r requirements.txt torchvision mistune -c constraints.txt
 pip install -e .
 ```
 
-`constraints.txt` pins the versions on which the release was tested, and the neural models depend on them. On Linux without a GPU, add `--extra-index-url https://download.pytorch.org/whl/cpu` to the first `pip install` for the smaller build of PyTorch. The environment takes about 3 GB.
+`constraints.txt` pins the package versions tested with release 0.22.0. With PyTorch 2.16, the latest at the time of testing, the PANNs checkpoint fails to load. `torchvision` and `mistune` are named on the command line because CLAP and the PDF reports need them and the `requirements.txt` of this release leaves them out. On Linux without a GPU, add `--extra-index-url https://download.pytorch.org/whl/cpu` to the first `pip install` for the smaller build of PyTorch. On macOS the environment takes about 3 GB.
 
 ## Quick start
 
@@ -56,7 +56,7 @@ soundscape analyze examples/mountain-village.flac --no-agent --output results
 
 The results are `results/mountain-village_summary.json`, `results/mountain-village_report.pdf` and the PNG files in `results/graphics/`. Without `--output` they go beside the recording.
 
-The first run downloads the neural models, about 330 MB for PANNs in `~/panns_data`, 2.4 GB for CLAP in `~/.cache/clap` and 500 MB of text models in the Hugging Face cache. For a first try without any download, switch them off. Levels, spectrum, indices, form and charts stay.
+The first run downloads the neural models, about 330 MB for PANNs in `~/panns_data`, 2.4 GB for CLAP in `~/.cache/clap` and 500 MB of text models in the Hugging Face cache. To try the toolkit without downloading model weights, disable both classifiers. Levels, spectrum, indices, form and charts remain.
 
 ```sh
 soundscape analyze examples/mountain-village.flac --no-semantic --no-clap --no-agent --output results
@@ -64,19 +64,20 @@ soundscape analyze examples/mountain-village.flac --no-semantic --no-clap --no-a
 
 | Command | What it does |
 |---|---|
-| `analyze` | Analyses a file, or every file in a folder. WAV, FLAC, AIFF, MP3, OGG and M4A |
-| `report` | Compares a folder of recordings in one PDF with comparative charts. `--no-synth` leaves out the text written by Claude |
-| `report-merge`, `report-resynth` | Add a written synthesis to an existing comparative report, or write it again |
-| `tabulate` | Turns a folder of summaries into CSV tables, with medians by group |
-| `enrich` | Adds the analysis to a project of the Annotation Atelier |
+| `analyze` | Analyses a file, or the audio files at the top level of a folder. WAV, FLAC, AIFF, MP3, OGG and M4A |
+| `report` | Analyses a folder and compares the recordings in one PDF with comparative charts and a synthesis written by Claude. `--no-synth` leaves the synthesis out |
+| `report-resynth` | Asks Claude again for the synthesis of an existing comparative report |
+| `report-merge` | Writes a synthesis from a local Markdown file into an existing comparative report, in place |
+| `tabulate` | Exports a folder of summaries to CSV. `--group-by-parent` or `--group-map` adds group medians |
+| `enrich` | Adds the analysis to an Annotation Atelier project |
 | `compare` | Measures the agreement between a listener's annotation and the analysis |
-| `benchmark` | Compares a written reading with one of 14 reference analyses of the electroacoustic repertoire |
-| `vocab-eval` | Evaluates one or two CLAP vocabularies against labelled recordings |
+| `benchmark` | Compares a written interpretation with one of 14 reference analyses of the electroacoustic repertoire, with heuristic scores |
+| `vocab-eval` | Evaluates one or two CLAP vocabularies on summaries that keep the audio embeddings, against a CSV of labels |
 | `agent` | Asks Claude for a compositional reading of an existing summary |
 | `profile`, `init-profiles` | List, show and build reference profiles |
 | `version` | Prints the version |
 
-`soundscape <command> --help` lists the options, in Italian. For long jobs on a computer in use, `--low-impact` lowers threads and priority.
+`soundscape <command> --help` lists the options, in Italian. For long `analyze` and `report` jobs, `--low-impact` sets a limit of four threads and tries to lower the process priority.
 
 ## Use it as a Claude Code skill
 
@@ -86,28 +87,28 @@ Clone the repository into the folder of your skills and create the environment t
 git clone https://github.com/francmo/soundscape-audio-analysis.git ~/.claude/skills/soundscape-audio-analysis
 cd ~/.claude/skills/soundscape-audio-analysis
 python3.12 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt torchvision -c constraints.txt
+. venv/bin/activate
+pip install -r requirements.txt torchvision mistune -c constraints.txt
 ```
 
-Then ask Claude Code for what you need, for example "analyse this field recording" or "compare the recordings in this folder", and it reads [`SKILL.md`](SKILL.md) and runs the commands through `bin/soundscape`, which activates the environment by itself.
+Ask Claude Code to analyse a recording or compare a folder of recordings. Claude reads [`SKILL.md`](SKILL.md) and runs the commands through `bin/soundscape`, which activates the environment. The wrapper runs from the skill folder, so give absolute paths for recordings, annotations and output folders. The compositional reading expects an agent definition, `soundscape-composer-analyst`, kept outside this repository.
 
 ## What it measures
 
 | Area | Measurements |
 |---|---|
 | Level and dynamics | Peak, RMS, crest factor, dynamic range, noise floor, integrated loudness and loudness range (EBU R128), true peak |
-| Technical checks | Clipping and DC offset on every channel at the native sample rate, mains hum at 50 and 60 Hz and their harmonics against a local baseline |
-| Spectrum | Energy in seven bands from sub-bass to brilliance, centroid, spread, rolloff, flatness, flux, zero-crossing rate |
-| Events | Onset times and density |
-| Ecoacoustic indices | ACI, NDSI, acoustic entropy H and BI, plus ADI and AEI with `--ecoacoustic extended`. Own implementation by default, [scikit-maad](https://github.com/scikit-maad/scikit-maad) with `--ecoacoustic-backend maad` |
-| Sound sources | 527 AudioSet classes from [PANNs CNN14](https://github.com/qiuqiangkong/audioset_tagging_cnn) every ten seconds, with a gain in memory for very quiet recordings |
-| Semantic tags | 251 Italian prompts ranked by [LAION-CLAP](https://github.com/LAION-AI/CLAP) every ten seconds, with a flag on tags that the other classifier contradicts. `--clap-vocab` adds your own prompts |
-| Form | Two to eight sections from changes in level, timbre and sources, an energy curve with its phases, suggested layers and relations between sections |
-| Channels | Levels and bands for each channel, from mono to 7.1.4 |
-| Speech | Transcription with Whisper large-v3, with `--speech`, or by itself when speech dominates at least 80 per cent of the recording. `--no-speech` keeps it off |
+| Technical checks | Clipping and DC offset on every channel at the native sample rate, with a fallback to the downmix recorded in `source` and `fallback_reason`. Mains hum at 50 and 60 Hz and their harmonics against a local baseline |
+| Spectrum | Energy in seven bands from sub-bass to brilliance, centroid, spectral spread, rolloff, flatness, flux, zero-crossing rate |
+| Events | Onset count and density, with the times of the first 200 onsets |
+| Ecoacoustic indices | ACI, NDSI, acoustic entropy H and BI, plus ADI and AEI with `--ecoacoustic extended`. The toolkit uses its own implementation by default, [scikit-maad](https://github.com/scikit-maad/scikit-maad) with `--ecoacoustic-backend maad` |
+| Sound sources | 527 AudioSet classes from [PANNs CNN14](https://github.com/qiuqiangkong/audioset_tagging_cnn) every ten seconds, with a gain in memory for recordings below -45 LUFS |
+| Semantic tags | 251 Italian prompts ranked by [LAION-CLAP](https://github.com/LAION-AI/CLAP) every ten seconds. The summary flags global tags that fall below confidence thresholds or that PANNs does not support. `--clap-vocab` evaluates your own vocabularies separately |
+| Form | From 20 seconds, two to eight sections from changes in level, timbre and sources. An energy curve with its phases, suggested layers and relations between sections |
+| Channels | Levels and bands for each channel, with names assigned from the number of channels, from mono to 7.1.4 |
+| Speech | Transcription with Whisper large-v3, with `--speech`, or automatically when Speech ranks first in at least 80 per cent of the classifier's windows. Silero must detect at least two seconds of speech before Whisper runs. `--no-speech` keeps it off |
 
-Definitions and formulas of the indices are in [`references/taxonomies/ecoacoustic_indices.md`](references/taxonomies/ecoacoustic_indices.md), in Italian.
+Definitions and formulas of the indices, for the default implementation, are in [`references/taxonomies/ecoacoustic_indices.md`](references/taxonomies/ecoacoustic_indices.md), in Italian.
 
 ## The JSON summary
 
@@ -139,51 +140,58 @@ The summary is standard JSON, with `null` for a value that could not be measured
 }
 ```
 
-`hum`, `semantic`, `clap`, `speech`, `multichannel`, `time_fields`, `dynamic_form`, `suggested_layers`, `suggested_relations` and `narrative` hold the rest. `calc_revision` changes whenever a release changes a calculated value, so compare summaries that share it.
+Other blocks include `hum`, `semantic`, `clap`, `speech`, `multichannel`, `time_fields`, `dynamic_form`, `suggested_layers`, `suggested_relations`, `narrative` and `timings`. `calc_revision` changes whenever a release changes a calculated value. Compare summaries that share the calculation revision, the minor version and the ecoacoustic engine.
 
 ## With the Annotation Atelier
 
-The [Soundscape Annotation Atelier](https://github.com/francmo/soundscape-annotation-atelier) is a web app for annotating the same recordings by ear. The two share a controlled vocabulary of 128 terms in eight taxonomies (Schaeffer, Smalley, Schafer, Krause, Chion, Truax, Westerkamp, Wishart), whose master copy is [`references/taxonomies.json`](references/taxonomies.json), and a JSON interchange format that keeps the blocks each tool adds.
+The [Soundscape Annotation Atelier](https://github.com/francmo/soundscape-annotation-atelier) is a web app for annotating the same recordings by ear. The two share a controlled vocabulary of 128 terms in eight taxonomies (Schaeffer, Smalley, Schafer, Krause, Chion, Truax, Westerkamp, Wishart), whose master copy is [`references/taxonomies.json`](references/taxonomies.json), and a JSON interchange format.
 
 ```sh
 soundscape enrich project.annotation.json recording_summary.json --output enriched.annotation.json
 soundscape compare project.annotation.json recording_summary.json
 ```
 
-`enrich` writes the levels, the bands, the tags and the suggested form into the project, to review in the Atelier. Without `--output` it updates the project file itself. `compare` reports how far ear and machine agree on structural boundaries (precision, recall, F1), on families of sources second by second (share of agreement and Cohen's kappa) and on the coverage of each annotation. The schemas are in [`templates/`](templates/).
+`enrich` replaces the `analysis` block of the project with levels, bands, tags and the suggested form, keeps the other project data and writes schema version 1.2. It checks neither that the summary belongs to the same recording nor that it is complete, so use `--output` to keep the original file. `compare` checks section boundaries within a three-second tolerance (precision, recall, F1). For the Krause source families it reports the share of one-second bins in agreement, Cohen's kappa on the dominant family and the coverage of each annotation, and it gives descriptive matches for the other taxonomies. The comparison of sources needs a summary made with the semantic analysis. The schemas are in [`templates/`](templates/).
 
 The method behind the two tools, from first listening to the comparison with the analysis, is described in the working paper [Soundscape Annotation](https://doi.org/10.5281/zenodo.20282495), in Italian with an English edition.
 
 ## What leaves your computer
 
-Every measurement runs locally. Three functions call Claude through the `claude` command, when it is installed.
+The measurements run locally. The network comes in at two points.
 
-- `analyze` asks for a compositional reading. It sends a reduced summary with the file name masked, the segmented description and the transcript, when there is one. `--no-agent` switches it off.
-- `report` asks for a written synthesis of the comparison. `--no-synth` switches it off.
-- The translation of a transcript stays off until you set `SOUNDSCAPE_TRADUZIONE_CLOUD=1`.
+- **Model downloads.** On first use the toolkit downloads PANNs from Zenodo and GitHub, CLAP and its text models from Hugging Face, and Whisper large-v3 (about 3 GB) when a transcription starts. YAMNet, with `--semantic-backend yamnet`, comes from TensorFlow Hub, and `benchmark --method embedding` loads a sentence-transformers model.
+- **Calls to Claude** through the `claude` command, when it is installed.
+  - `analyze` asks for a compositional reading by default, for PDF output. The prompt carries the instructions, the segmented description and hints, and Claude reads a reduced summary with technical and semantic data, sections, any attribution given with `--known-piece`, up to 3,000 characters of the transcript and its first 15 segments. The file name is masked in a temporary copy, and if that copy cannot be written the original reduced summary goes out. `--no-agent` switches the reading off. The `agent` command asks for it again on an existing summary.
+  - `report` asks for a synthesis of the whole folder. Its prompt carries the corpus title (the folder name by default), the number and duration of the files and local paths, and Claude reads reduced summaries that keep the file names and any transcript already in them. `--no-synth` switches it off, and `report-resynth` asks again, with retries and a fallback model.
+  - The translation of a transcript runs only with `SOUNDSCAPE_TRADUZIONE_CLOUD=1`, also with `--no-agent`. Without it, the original transcript stays in the summary, in the PDF, in the `_transcript.txt` file and in the reduced summary for the reading.
+
+To keep everything local, use `--no-agent`, `--no-synth` and `--no-speech`. Used as a skill, the conversation itself goes through Claude Code.
 
 ## Limits
 
-- **Language.** Report, description, messages and CLAP prompts are in Italian. `--lang en` is accepted and changes nothing yet, like `--birdnet` and `--report md`.
-- **Compositional reading.** Recent versions of Claude Code (2.1.353 in the test) reject the way release 0.22.0 calls the agent, so the report comes out without the reading. Everything else is unaffected.
-- **Labels are guesses.** The two models were trained on general audio, and quiet, distant or layered sounds confuse them. Read the labels while you listen.
-- **Indices need comparable recordings.** Spectrum, indices and form are computed at 22.05 kHz, so nothing above 11 kHz counts. ACI grows with duration. Equipment, distance and processing change every index.
-- **Sections.** The form is cut on ten-second windows. From 20 seconds up it always has at least two sections, also in a uniform recording.
+- **Language.** Report, description, messages and CLAP prompts are in Italian, and the automatic description has some ungrammatical sentences. `--lang en` and `--birdnet` are accepted and have no effect yet. `--report md` skips the PDF and the compositional reading and writes only the JSON.
+- **Compositional reading.** Claude Code 2.1.353 rejects the way release 0.22.0 names the agent, so the report comes out without the reading. With a missing or failed reading, `agent --pdf` overwrites the previous reading and rebuilds the PDF with six charts. The measurements and the other charts were tested and work.
+- **Folders.** `analyze` reads only the top level of a folder. Two recordings with the same name before the extension, such as `walk.wav` and `walk.flac`, or with names that differ only in spaces and underscores, write to the same output files. The command exits with status 0 even when a file fails.
+- **Labels are guesses.** The two models were trained on general audio, and quiet, distant or layered sounds confuse them. The checks against PANNs also flag animal sounds whose Italian prompt contains a word for singing. Read the labels while you listen.
+- **Indices need comparable recordings.** Spectrum, indices and energy curve use a 22.05 kHz signal, with a Nyquist frequency of 11.025 kHz, while section boundaries also use the classifiers, computed at higher rates. The default ACI adds up five-second blocks, so it grows with duration. Equipment, distance and processing can change the indices. The summary marks recordings dominated by music or speech, and NDSI dominated by water, as outside the ecological reading.
+- **Sections.** The form is cut on ten-second windows. From 20 seconds there are always at least two sections, even when the sound is uniform. Under 20 seconds there is one section with placeholder values.
+- **Benchmark.** In the lexical method, precision and recall of the stylistic references share the same formula, and the reading is extracted from the PDF up to the colophon, so with a missing reading the tables enter the comparison. Use it as an exploratory score.
+- **Outdated help.** The help of `--ecoacoustic-backend` mentions a change planned for version 0.10.0. `SKILL.md` gives `--compare all` and PDF plus JSON as defaults, while the command line uses `none` and `pdf`, and it lists BirdNET among the functions.
 - **Reference profiles.** The four profiles (Parmegiani, Westerkamp, Ferrari, Krause) are estimates from the literature, and `--compare` is experimental.
-- **Cover of the report.** The PDF carries the name and the institution of the author of the toolkit, written in `scripts/report_pdf.py`.
+- **PDF attribution.** The cover, the metadata and the colophon of every PDF, comparative reports included, carry the name and the institution of the author of the toolkit, written in `scripts/report_pdf.py`.
 
 ## Tests
 
 ```sh
 python -m pytest tests/ -q -m "not models"   # about half a minute, no downloads
-python -m pytest tests/ -q                   # with the neural models
+python -m pytest tests/ -q -rs               # with the neural models
 ```
 
-Continuous integration installs the toolkit on Ubuntu, runs the first suite and analyses the example without the neural models. The 14 tests marked `models` run on the development machine.
+The CI workflow installs the toolkit on Ubuntu with the same constraints, runs the first suite and analyses the example without the neural models. Fourteen tests carry the `models` marker. Some of them also need Apple silicon (MPS), `SOUNDSCAPE_BENCHMARK=1`, a speech recording of your own in `tests/fixtures/speech_italian.wav` or the packages in `requirements-embedding.txt`, and skip without them. `-rs` prints the reasons.
 
 ## How to cite
 
-Please cite the software and the working paper. GitHub also offers the citation of the software under *Cite this repository*.
+Please cite the software and the working paper. On GitHub, *Cite this repository* copies the software citation.
 
 ```bibtex
 @software{mariano2026soundscapeskill,
@@ -211,12 +219,12 @@ Please cite the software and the working paper. GitHub also offers the citation 
 }
 ```
 
-The DOI of the software above belongs to version 0.22.0. [10.5281/zenodo.24985918](https://doi.org/10.5281/zenodo.24985918) always leads to the latest one, and so does the DOI of the working paper.
+The DOI of the software above belongs to version 0.22.0. [10.5281/zenodo.24985918](https://doi.org/10.5281/zenodo.24985918) always leads to the latest version, and so does the DOI of the working paper.
 
 ## Licenses
 
 - Code under the [Apache License 2.0](LICENSE).
-- Vocabularies, taxonomies, templates, reference analyses, documentation and the example, recording included, under [CC BY 4.0](LICENSE-CC-BY-4.0).
+- Vocabularies, taxonomies, templates, reference analyses, documentation, images and the example, recording included, under [CC BY 4.0](LICENSE-CC-BY-4.0).
 - Third-party software, models and fonts under their own licenses. [`NOTICE`](NOTICE) names the main ones.
 
 Made by [Francesco Mariano](https://www.francescomariano.art/en/), composer and sound artist.

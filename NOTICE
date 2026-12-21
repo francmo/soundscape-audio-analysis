@@ -19,9 +19,10 @@ Attribution 4.0 International License (CC BY 4.0). Vedi `LICENSE-CC-BY-4.0`.
 Dipendenze runtime con licenze separate:
 
 - librosa (ISC)
-- numpy, scipy, matplotlib (BSD-3)
+- numpy, scipy (BSD-3)
+- matplotlib (Matplotlib License, derivata dalla licenza PSF)
 - soundfile (BSD-3)
-- torch, torchaudio (BSD-3)
+- torch, torchaudio, torchvision (BSD-3)
 - tensorflow, tensorflow-hub (Apache 2.0)
 - reportlab (BSD-3)
 - click (BSD-3)
@@ -40,10 +41,15 @@ Asset tipografici:
 
 Modelli pre-addestrati scaricati al primo run:
 
-- PANNs CNN14 (Cnn14_mAP=0.431.pth) -- https://zenodo.org/records/3987831
-- LAION-CLAP music_audioset_epoch_15_esc_90 --
+- PANNs CNN14 (Cnn14_mAP=0.431.pth), CC BY 4.0 --
+  https://zenodo.org/records/3987831
+- LAION-CLAP music_audioset_epoch_15_esc_90.14.pt, CC0 1.0 --
   https://huggingface.co/lukewys/laion_clap
+- Modelli di testo usati da LAION-CLAP, roberta-base (MIT),
+  bert-base-uncased e facebook/bart-base (Apache 2.0), da Hugging Face
+- Whisper large-v3 in versione faster-whisper (MIT), solo per la
+  trascrizione
 
 Non sono inclusi in questo repository per ragioni di dimensione. Vengono
-scaricati automaticamente via urllib nella directory `~/panns_data/` e
-`~/.cache/clap/` del sistema dell'utente al primo utilizzo della skill.
+scaricati automaticamente al primo utilizzo della skill, in `~/panns_data/`,
+in `~/.cache/clap/` e nella cache di Hugging Face del sistema dell'utente.

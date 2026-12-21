@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use the toolkit in research or teaching, please cite the software and the working paper below."
 type: software
 title: "Soundscape Audio Analysis"
-abstract: "Python toolkit and Claude Code skill for the technical and compositional analysis of soundscapes, field recordings and electroacoustic music. It measures levels, loudness, spectral bands, timbre, onsets and ecoacoustic indices, tags the recording with PANNs and with an Italian vocabulary for LAION-CLAP, segments its structure and dynamic form, and writes a JSON summary, charts and a PDF report. It shares a controlled vocabulary of 128 terms in eight taxonomies and a JSON interchange format with the Soundscape Annotation Atelier."
+abstract: "Python toolkit and Claude Code skill for the technical and compositional analysis of soundscapes, field recordings and electroacoustic music. It measures levels, loudness, spectral bands, timbre, onsets and ecoacoustic indices, identifies sound sources with PANNs and with an Italian vocabulary for LAION-CLAP, divides the recording into structural sections, traces its energy over time, and writes a JSON summary, charts and a PDF report. It shares a controlled vocabulary of 128 terms in eight taxonomies and a JSON interchange format with the Soundscape Annotation Atelier."
 authors:
   - family-names: Mariano
     given-names: Francesco
@@ -10,6 +10,13 @@ authors:
 version: 0.22.0
 date-released: 2026-12-17
 doi: 10.5281/zenodo.24985918
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24985918
+    description: "Concept DOI, always resolves to the latest version"
+  - type: doi
+    value: 10.5281/zenodo.25318141
+    description: "DOI of version 0.22.0"
 license: Apache-2.0
 url: "https://francescomariano.art/en/ricerca/soundscape-annotation/"
 repository-code: "https://github.com/francmo/soundscape-audio-analysis"

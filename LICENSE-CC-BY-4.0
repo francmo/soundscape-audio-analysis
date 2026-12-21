@@ -14,16 +14,22 @@ repository, specificamente al contenuto delle seguenti cartelle e file:
 - `references/golden_reports/` (report analitici di riferimento)
 - `references/external_feedback/` (ricerche e letture critiche)
 - `references/clap_vocabulary_it.json` e altre tassonomie e vocabolari
+- `references/golden_analyses/` (analisi di riferimento del repertorio)
+- `references/taxonomies.json` e `references/panns_taxonomy_it.json`
 - `templates/` (template markdown e ReportLab)
-- `ROADMAP.md`
+- `ROADMAP.md` e i suoi addenda
 - `CHANGELOG.md`
 - `SKILL.md`
+- `README.md`, `README.it.md` e le immagini in `docs/`
+- `examples/` (registrazione d'esempio e risultati dell'analisi)
 
-Il codice sorgente in `scripts/`, `tests/`, `bin/`, `assets/` e i file di
-configurazione root (`pyproject.toml`, `requirements.txt`) restano licenziati
-sotto Apache License 2.0 (vedi `LICENSE`).
+Il codice sorgente in `scripts/`, `tests/`, `bin/` e i file di
+configurazione root (`pyproject.toml`, `requirements.txt`,
+`constraints.txt`) restano licenziati sotto Apache License 2.0 (vedi
+`LICENSE`). I font in `assets/fonts/` hanno la loro licenza, SIL Open Font
+License 1.1 (vedi `assets/fonts/LICENSE_OFL.txt` e `NOTICE`).
 
-Questo materiale e' licenziato sotto la Creative Commons Attribution 4.0
+Questo materiale è licenziato sotto la Creative Commons Attribution 4.0
 International License (CC BY 4.0).
 
 Sei libero di:

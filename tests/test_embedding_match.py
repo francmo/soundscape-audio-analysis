@@ -13,10 +13,12 @@ serve_il_modello = pytest.mark.skipif(
 
 
 def test_split_units_clauses():
-    units = em.split_units("Il gesto granulare frammenta il materiale, mentre un drone resta sotto.")
-    # almeno la frase intera + qualche proposizione
-    assert any("granulare" in u for u in units)
-    assert len(units) >= 2
+    frase = "Il gesto granulare frammenta il materiale, mentre un drone resta sotto."
+    units = em.split_units(frase)
+    # la frase intera, almeno una proposizione distinta, nessun doppione
+    assert frase in units
+    assert any(u != frase and "granulare" in u for u in units)
+    assert len(units) == len(set(units)) >= 2
 
 
 def test_phrase_head_strips_gloss():
@@ -65,5 +67,6 @@ def test_compare_hybrid_recall_ge_lexical():
     lex = bench.compare(agent, golden, method="lexical")
     hyb = bench.compare(agent, golden, method="hybrid")
     assert hyb.recall_term >= lex.recall_term
-    # la parafrasi viene colta solo in hybrid
-    assert hyb.recall_term > lex.recall_term
+    # il lessicale coglie solo il termine esatto, hybrid anche la parafrasi
+    assert lex.terms_covered == ["field recording"]
+    assert sorted(hyb.terms_covered) == ["field recording", "sviluppo timbrico"]

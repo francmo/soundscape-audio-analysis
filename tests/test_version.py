@@ -17,27 +17,30 @@ from scripts.version import skill_version
 ROOT = Path(__file__).resolve().parent.parent
 
 
+VERSIONE = r"\d+\.\d+\.\d+"
+
+
 def _prima_release() -> tuple[str, str]:
-    """Versione e data della prima voce di release del CHANGELOG, dopo
-    l'eventuale «Non rilasciato». La data sta sulla stessa riga."""
+    """Versione e data della prima voce di release del CHANGELOG. Si salta
+    solo «Non rilasciato»; la voce dopo deve avere versione e data valide
+    sulla stessa riga."""
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     for riga in changelog.splitlines():
-        if not riga.startswith("## ["):
+        if not riga.startswith("## "):
             continue
-        m = re.match(r"^## \[(\d+\.\d+\.\d+)\](.*)$", riga)
-        if not m:
+        if riga.strip() == "## [Non rilasciato]":
             continue
-        d = re.match(r"^ - (\d{4}-\d{2}-\d{2})\s*$", m.group(2))
-        assert d, f"voce di release senza data valida sulla stessa riga: {riga!r}"
-        return m.group(1), d.group(1)
+        m = re.fullmatch(rf"## \[({VERSIONE})\] - (\d{{4}}-\d{{2}}-\d{{2}})\s*", riga)
+        assert m, f"prima voce di release malformata: {riga!r}"
+        return m.group(1), m.group(2)
     raise AssertionError("CHANGELOG.md senza voce di release")
 
 
-def _bibtex_software(nome: str) -> str:
-    """Il solo blocco @software del README, fino alla graffa che lo chiude."""
-    testo = (ROOT / nome).read_text(encoding="utf-8")
+def _bibtex_software(testo: str, nome: str) -> tuple[str, int]:
+    """Il solo blocco @software del README e la posizione dove finisce."""
     inizio = testo.find("@software{")
     assert inizio >= 0, f"{nome} senza BibTeX @software"
+    assert testo.count("@software{") == 1, f"{nome} ha più di un BibTeX @software"
     livello = 0
     for i in range(inizio, len(testo)):
         if testo[i] == "{":
@@ -45,8 +48,15 @@ def _bibtex_software(nome: str) -> str:
         elif testo[i] == "}":
             livello -= 1
             if livello == 0:
-                return testo[inizio:i + 1]
+                return testo[inizio:i + 1], i + 1
     raise AssertionError(f"BibTeX @software di {nome} non chiuso")
+
+
+def _campo(blocco: str, nome: str) -> str:
+    """Valore di un campo BibTeX col nome esatto, presente una volta sola."""
+    trovati = re.findall(rf"(?m)^\s*{nome}\s*=\s*\{{([^{{}}]*)\}}", blocco)
+    assert len(trovati) == 1, f"il campo {nome} del BibTeX @software compare {len(trovati)} volte"
+    return trovati[0].strip()
 
 
 def _cff() -> dict:
@@ -54,11 +64,15 @@ def _cff() -> dict:
     return yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
 
 
-def _doi_di_versione(cff: dict, versione: str) -> str:
-    voci = [i for i in cff.get("identifiers") or []
-            if i.get("type") == "doi" and f"version {versione}" in str(i.get("description", ""))]
-    assert len(voci) == 1, f"CITATION.cff deve avere un solo DOI descritto come «version {versione}»"
-    return str(voci[0]["value"])
+def _doi_cff(cff: dict, versione: str) -> tuple[str, str]:
+    """DOI di concetto e DOI della versione, dagli identificatori del CFF."""
+    doi = [i for i in cff.get("identifiers") or [] if i.get("type") == "doi"]
+    concetto = [str(i["value"]) for i in doi if str(i.get("description", "")).startswith("Concept DOI")]
+    di_versione = [str(i["value"]) for i in doi
+                   if re.fullmatch(rf"DOI of version {re.escape(versione)}", str(i.get("description", "")))]
+    assert len(concetto) == 1, "CITATION.cff deve avere un solo DOI descritto come «Concept DOI»"
+    assert len(di_versione) == 1, f"CITATION.cff deve avere un solo DOI descritto come «DOI of version {versione}»"
+    return concetto[0], di_versione[0]
 
 
 def test_changelog_top_entry_matches_pyproject():
@@ -70,32 +84,34 @@ def test_changelog_top_entry_matches_pyproject():
 
 
 @pytest.mark.parametrize("nome, frase", [
-    ("README.md", "belongs to version {v}"),
-    ("README.it.md", "è quello della versione {v}"),
+    ("README.md", "The DOI of the software above belongs to version {v}."),
+    ("README.it.md", "Il DOI del software qui sopra è quello della versione {v}."),
 ])
 def test_readme_bibtex_version_matches_pyproject(nome, frase):
-    blocco = _bibtex_software(nome)
-    m = re.search(r"version\s*=\s*\{v(\d+\.\d+\.\d+)\}", blocco)
-    assert m, f"{nome} senza campo version nel BibTeX @software"
-    assert m.group(1) == skill_version(), (
-        f"BibTeX di {nome} dichiara v{m.group(1)} ma pyproject dice "
+    testo = (ROOT / nome).read_text(encoding="utf-8")
+    blocco, fine = _bibtex_software(testo, nome)
+    versione = _campo(blocco, "version")
+    assert versione == f"v{skill_version()}", (
+        f"BibTeX di {nome} dichiara {versione} ma pyproject dice "
         f"v{skill_version()}: la versione citabile va bumpata a ogni release"
     )
-    doi = re.search(r"doi\s*=\s*\{([^}]+)\}", blocco)
-    assert doi, f"{nome} senza DOI nel BibTeX @software"
-    assert doi.group(1) == _doi_di_versione(_cff(), skill_version()), (
+    concetto, di_versione = _doi_cff(_cff(), skill_version())
+    assert _campo(blocco, "doi") == di_versione, (
         f"il DOI del BibTeX di {nome} è diverso da quello della versione in CITATION.cff"
     )
-    testo = (ROOT / nome).read_text(encoding="utf-8")
-    assert frase.format(v=skill_version()) in testo, (
-        f"{nome}, la frase sotto il BibTeX non nomina la versione {skill_version()}"
-    )
+    # La frase sotto il BibTeX, nel paragrafo che lo segue, nomina la versione
+    # intera e porta il DOI di concetto.
+    dopo = testo[fine:].split("\n## ", 1)[0]
+    attesa = frase.format(v=skill_version())
+    assert attesa in dopo, f"{nome}, la frase sotto il BibTeX non dice «{attesa}»"
+    assert f"doi.org/{concetto})" in dopo, f"{nome}, sotto il BibTeX manca il DOI di concetto"
 
 
 def test_citation_cff_matches_release():
-    """Versione, data e DOI di versione di CITATION.cff, che GitHub mostra in
-    «Cite this repository», uguali a pyproject e alla prima voce di release
-    del CHANGELOG."""
+    """Versione, data e DOI di CITATION.cff, che GitHub mostra in «Cite this
+    repository», uguali a pyproject e alla prima voce di release del
+    CHANGELOG; il DOI principale è quello di concetto, diverso da quello
+    della versione."""
     cff = _cff()
     versione, data = _prima_release()
     assert str(cff.get("version")) == skill_version() == versione, (
@@ -105,7 +121,11 @@ def test_citation_cff_matches_release():
     assert str(cff.get("date-released")) == data, (
         f"CITATION.cff è datato {cff.get('date-released')}, il CHANGELOG {data}"
     )
-    assert re.fullmatch(r"10\.5281/zenodo\.\d+", _doi_di_versione(cff, versione))
+    concetto, di_versione = _doi_cff(cff, versione)
+    assert str(cff.get("doi")) == concetto, "il DOI principale del CFF deve essere quello di concetto"
+    assert concetto != di_versione, "DOI di concetto e DOI della versione coincidono"
+    for doi in (concetto, di_versione):
+        assert re.fullmatch(r"10\.5281/zenodo\.\d+", doi), doi
 
 
 def test_no_hardcoded_skill_version_in_scripts():

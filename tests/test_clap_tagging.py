@@ -1,8 +1,8 @@
 """Test smoke di `semantic_clap.py` (v0.2.1).
 
-Il primo run scarica il checkpoint LAION-CLAP (~2.2 GB) in ~/.cache/clap/.
-I test sono marchiati `clap` e possono essere saltati con
-`pytest -m 'not clap'` per skip selettivo.
+Le due prove col modello portano il marcatore `models` (`pytest -m 'not models'`
+le esclude) e si saltano se il checkpoint LAION-CLAP (~2.2 GB) non è già in
+~/.cache/clap/ quando pytest comincia, perché la condizione si valuta alla raccolta.
 """
 import pytest
 from pathlib import Path

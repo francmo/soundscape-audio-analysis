@@ -39,7 +39,7 @@ Asset tipografici:
 
 - Libre Baskerville e Source Sans Pro (SIL Open Font License 1.1)
 
-Modelli pre-addestrati scaricati al primo run:
+Modelli pre-addestrati principali, scaricati al primo uso:
 
 - PANNs CNN14 (Cnn14_mAP=0.431.pth), CC BY 4.0 --
   https://zenodo.org/records/3987831
@@ -49,6 +49,11 @@ Modelli pre-addestrati scaricati al primo run:
   bert-base-uncased e facebook/bart-base (Apache 2.0), da Hugging Face
 - Whisper large-v3 in versione faster-whisper (MIT), solo per la
   trascrizione
+
+Modelli facoltativi, con licenza nelle rispettive schede: YAMNet da
+TensorFlow Hub (`--semantic-backend yamnet`) e
+paraphrase-multilingual-mpnet-base-v2 (Apache 2.0) da Hugging Face, per
+`benchmark --method embedding` o `hybrid`.
 
 Non sono inclusi in questo repository per ragioni di dimensione. Vengono
 scaricati automaticamente al primo utilizzo della skill, in `~/panns_data/`,

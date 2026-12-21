@@ -49,15 +49,24 @@ jobs:
           import json, sys
           from pathlib import Path
           from pypdf import PdfReader
+          from scripts import config
+          from scripts.version import skill_version
           out = Path(sys.argv[1])
           s = json.loads((out / "mountain-village_summary.json").read_text(encoding="utf-8"))
-          assert s["version"] == s["calc_revision"], (s["version"], s["calc_revision"])
+          assert s["version"] == skill_version(), s["version"]
+          assert s["calc_revision"] == config.REVISIONE_CALCOLO, s["calc_revision"]
           assert abs(s["metadata"]["duration_s"] - 60.0) < 0.01, s["metadata"]["duration_s"]
           assert s["semantic"]["enabled"] is False and s["clap"]["enabled"] is False
-          for blocco in ("technical", "spectral", "ecoacoustic", "structure", "dynamic_form", "narrative"):
-              assert s.get(blocco), blocco
-          assert s["structure"]["n_sections"] >= 2, s["structure"]
-          for nome in ("waveform", "spettrogramma", "spettro_medio", "bande", "structure_timeline", "ecoacoustic_radar", "dynamic_form"):
+          assert s["technical"]["lufs"]["integrated_lufs"] is not None
+          assert len(s["spectral"]["bands_schafer"]) == 7
+          assert s["ecoacoustic"]["aci"] is not None and s["ecoacoustic"]["bi"] is not None
+          assert s["structure"]["enabled"] and s["structure"]["n_sections"] >= 2, s["structure"]
+          assert s["dynamic_form"].get("phases"), "forma dinamica senza fasi"
+          assert s["narrative"].get("enabled") and s["narrative"].get("markdown"), "narrativa vuota"
+          for nome in ("waveform", "spettrogramma", "spettro_medio", "bande", "hum", "structure_timeline", "ecoacoustic_radar", "dynamic_form"):
               assert (out / "graphics" / f"mountain-village_{nome}.png").stat().st_size > 0, nome
-          print("PDF pages:", len(PdfReader(out / "mountain-village_report.pdf").pages))
+          pdf = PdfReader(out / "mountain-village_report.pdf")
+          testo = "\n".join(p.extract_text() or "" for p in pdf.pages)
+          assert len(pdf.pages) > 0 and "Sezioni strutturali" in testo and "Indici ecoacustici" in testo
+          print("PDF pages:", len(pdf.pages))
           PY

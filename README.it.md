@@ -28,7 +28,7 @@ Tre pagine del [report PDF](examples/output/mountain-village_report.pdf), con la
 
 La forma dinamica, con il picco del mezzo che passa a 49 secondi.
 
-La registrazione si divide in due sezioni a 40 secondi. Nella prima prevale la biofonia, nella seconda il classificatore sente un veicolo. Lo stesso esempio mostra dove i modelli sbagliano. Il classificatore chiama gufo gli uccelli, e il prompt italiano più vicino è un villaggio nordico costiero con i gabbiani, che il summary segnala come probabile allucinazione.
+La registrazione si divide in due sezioni a 40 secondi. Nella prima prevale la biofonia, nella seconda il classificatore sente un veicolo. Lo stesso esempio mostra dove i modelli sbagliano. L'etichetta di PANNs col punteggio medio più alto è «Owl», gufo. Il prompt CLAP italiano più vicino descrive un villaggio nordico costiero con i gabbiani, e il summary lo segnala come probabile allucinazione.
 
 ## Installazione
 
@@ -77,7 +77,7 @@ soundscape analyze examples/mountain-village.flac --no-semantic --no-clap --no-a
 | `profile`, `init-profiles` | Elencano, mostrano e costruiscono i profili di riferimento |
 | `version` | Scrive la versione |
 
-`soundscape <comando> --help` elenca le opzioni. Per i lavori lunghi di `analyze` e `report`, `--low-impact` imposta un limite di quattro thread e prova ad abbassare la priorità del processo.
+`soundscape <comando> --help` elenca le opzioni. Per i lavori lunghi di `analyze` e `report`, `--low-impact` chiede quattro thread alle librerie numeriche, rispetta le impostazioni dei thread già presenti nell'ambiente e prova ad abbassare la priorità del processo.
 
 ## Come skill di Claude Code
 
@@ -102,9 +102,9 @@ Si chiede a Claude Code di analizzare una registrazione o di confrontare una car
 | Spettro | Energia in sette bande da sub-bass a brilliance, centroide, dispersione spettrale, rolloff, piattezza, flusso, tasso di attraversamento dello zero |
 | Eventi | Numero e densità degli attacchi, con gli istanti dei primi 200 |
 | Indici ecoacustici | ACI, NDSI, entropia acustica H e BI, più ADI e AEI con `--ecoacoustic extended`. Il toolkit usa di serie un'implementazione propria, [scikit-maad](https://github.com/scikit-maad/scikit-maad) con `--ecoacoustic-backend maad` |
-| Sorgenti | 527 classi AudioSet da [PANNs CNN14](https://github.com/qiuqiangkong/audioset_tagging_cnn) ogni dieci secondi, con un guadagno in memoria per le registrazioni sotto -45 LUFS |
-| Etichette semantiche | 251 prompt italiani ordinati da [LAION-CLAP](https://github.com/LAION-AI/CLAP) ogni dieci secondi. Il summary segnala le etichette globali sotto le soglie di confidenza o che PANNs non sostiene. `--clap-vocab` valuta a parte i propri vocabolari |
-| Forma | Dai 20 secondi, da due a otto sezioni secondo i cambi di livello, timbro e sorgenti. Una curva dell'energia con le sue fasi, strati e relazioni suggerite fra le sezioni |
+| Sorgenti | 527 classi AudioSet da [PANNs CNN14](https://github.com/qiuqiangkong/audioset_tagging_cnn) ogni dieci secondi, con un guadagno applicato in memoria prima della classificazione per le registrazioni sotto -45 LUFS |
+| Etichette semantiche | 251 prompt italiani ordinati da [LAION-CLAP](https://github.com/LAION-AI/CLAP) ogni dieci secondi. Controlli euristici segnalano alcune etichette globali, per categoria, punteggio e parole specifiche, in parte rispetto a PANNs, quindi un'etichetta senza segnalazione può semplicemente stare fuori dalle regole. `--clap-vocab` valuta a parte i propri vocabolari |
+| Forma | Dai 20 secondi, da due a otto sezioni secondo i cambi di livello, timbro e sorgenti. Una curva dell'energia con le sue fasi, strati suggeriti e possibili relazioni fra le sezioni |
 | Canali | Livelli e bande per ogni canale, con i nomi assegnati dal numero dei canali, da mono a 7.1.4 |
 | Parlato | Trascrizione con Whisper large-v3, con `--speech`, oppure in automatico quando Speech è al primo posto in almeno l'80 per cento delle finestre del classificatore. Whisper parte quando Silero trova almeno due secondi di parlato. `--no-speech` la tiene spenta |
 
@@ -140,7 +140,7 @@ Il summary è JSON standard, con `null` per un valore che non si è potuto misur
 }
 ```
 
-Fra gli altri blocchi ci sono `hum`, `semantic`, `clap`, `speech`, `multichannel`, `time_fields`, `dynamic_form`, `suggested_layers`, `suggested_relations`, `narrative` e `timings`. `calc_revision` cambia quando una release modifica un valore calcolato. Si confrontano i summary che hanno la stessa revisione del calcolo, la stessa versione minore e lo stesso motore ecoacustico.
+Fra gli altri blocchi ci sono `hum`, `semantic`, `clap`, `speech`, `multichannel`, `time_fields`, `dynamic_form`, `suggested_layers`, `suggested_relations`, `narrative` e `timings`. `calc_revision` cambia quando una release modifica un valore calcolato. Si confrontano i summary che hanno la stessa revisione del calcolo, la stessa versione minore, lo stesso motore ecoacustico e la stessa scala del BI (`bi_unit`).
 
 ## Con l'Annotation Atelier
 
@@ -151,7 +151,7 @@ soundscape enrich progetto.annotation.json registrazione_summary.json --output a
 soundscape compare progetto.annotation.json registrazione_summary.json
 ```
 
-`enrich` sostituisce il blocco `analysis` del progetto con livelli, bande, etichette e forma suggerita, conserva gli altri dati del progetto e scrive la versione 1.2 dello schema. Prende il summary com'è, senza confrontarlo con la registrazione annotata, quindi `--output` serve a conservare il file originale. `compare` controlla i confini delle sezioni con una tolleranza di tre secondi (precisione, richiamo, F1). Per le famiglie di sorgenti di Krause riporta la quota di secondi in accordo, il kappa di Cohen sulla famiglia dominante e la copertura di ogni annotazione, e per le altre tassonomie dà corrispondenze descrittive. Il confronto delle sorgenti chiede un summary fatto con l'analisi semantica. Gli schemi stanno in [`templates/`](templates/).
+`enrich` sostituisce il blocco `analysis` del progetto con livelli, bande, etichette e forma suggerita, conserva gli altri dati del progetto e scrive la versione 1.2 dello schema. Il comando non verifica che il summary sia completo né che appartenga alla registrazione annotata. Per conservare l'originale si scrive in un altro file con `--output`. `compare` controlla i confini delle sezioni con una tolleranza di tre secondi (precisione, richiamo, F1). Per le famiglie di sorgenti di Krause riporta la quota di secondi in accordo, il kappa di Cohen sulla famiglia dominante e la copertura di ogni annotazione, e per le altre tassonomie dà corrispondenze descrittive. Per confrontare le sorgenti serve un summary con l'analisi semantica. Gli schemi stanno in [`templates/`](templates/).
 
 Il metodo dei due strumenti, dal primo ascolto al confronto con l'analisi, è descritto nel working paper [Soundscape Annotation](https://doi.org/10.5281/zenodo.20282495), in italiano con edizione inglese.
 
@@ -159,26 +159,26 @@ Il metodo dei due strumenti, dal primo ascolto al confronto con l'analisi, è de
 
 Le misure girano in locale. La rete entra in due punti.
 
-- **Scaricamento dei modelli.** Al primo uso il toolkit scarica PANNs da Zenodo e GitHub, CLAP e i suoi modelli di testo da Hugging Face, e Whisper large-v3 (circa 3 GB) quando parte una trascrizione. YAMNet, con `--semantic-backend yamnet`, arriva da TensorFlow Hub, e `benchmark --method embedding` carica un modello di sentence-transformers.
+- **Scaricamento dei modelli.** Al primo uso il toolkit scarica PANNs da Zenodo e GitHub, CLAP e i suoi modelli di testo da Hugging Face, e Whisper large-v3 (circa 3 GB) quando parte una trascrizione. YAMNet, con `--semantic-backend yamnet`, arriva da TensorFlow Hub. `benchmark --method embedding` e `--method hybrid` caricano da Hugging Face un modello di sentence-transformers di circa 1 GB, dopo i pacchetti facoltativi di `requirements-embedding.txt`, e senza quei pacchetti ripiegano sul metodo lessicale.
 - **Chiamate a Claude** con il comando `claude`, quando è installato.
-  - `analyze` chiede di serie una lettura compositiva, per l'uscita PDF. Il prompt porta le istruzioni, la descrizione per segmenti e alcuni suggerimenti, e Claude legge un summary ridotto con dati tecnici e semantici, sezioni, l'eventuale attribuzione data con `--known-piece`, fino a 3.000 caratteri della trascrizione e i suoi primi 15 segmenti. Il nome del file è mascherato in una copia temporanea, e se quella copia non si scrive esce il summary ridotto originale. `--no-agent` spegne la lettura. Il comando `agent` la richiede su un summary già fatto.
-  - `report` chiede una sintesi dell'intera cartella. Il prompt porta il titolo del corpus (di serie il nome della cartella), numero e durata dei file e percorsi locali, e Claude legge summary ridotti che conservano i nomi dei file e le trascrizioni già presenti. `--no-synth` la spegne, e `report-resynth` la richiede, con nuovi tentativi e un modello di riserva.
-  - La traduzione di una trascrizione parte solo con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`, anche con `--no-agent`. Senza, la trascrizione originale resta nel summary, nel PDF, nel file `_transcript.txt` e nel summary ridotto per la lettura.
+  - `analyze` chiede di serie una lettura compositiva, per l'uscita PDF. Il prompt porta le istruzioni, la descrizione per segmenti e alcuni suggerimenti, e Claude legge un summary ridotto con dati tecnici e semantici, sezioni, l'eventuale attribuzione data con `--known-piece`, fino a 3.000 caratteri della trascrizione e i suoi primi 15 segmenti. Claude legge una copia temporanea col nome del file mascherato, mentre il prompt nomina il percorso di quella copia, e i messaggi diagnostici del summary possono portare percorsi locali. Se la copia mascherata non si scrive, esce il summary ridotto originale. Una chiamata fallita si ripete. `--no-agent` spegne la lettura, e il comando `agent` la chiede su un summary già fatto.
+  - `report` chiede una sintesi dell'intera cartella. Il prompt porta il titolo del corpus (di serie il nome della cartella), numero e durata dei file analizzati con successo e percorsi locali. A Claude si chiede di leggere summary ridotti che conservano i nomi dei file e le trascrizioni già presenti, e un riferimento di stile, il report di Villa Ficana incluso nella repository o il file dato con `--golden`. Una chiamata fallita si ripete, col modello di riserva dopo un timeout. `--no-synth` salta la chiamata e salva comunque il prompt, che `report-resynth` manda più tardi.
+  - La traduzione di una trascrizione parte solo con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`, e allora manda l'intera trascrizione originale, a pezzi oltre gli 8.000 caratteri, anche con `--no-agent`. Senza, il summary e il file `_transcript.txt` tengono la trascrizione originale intera, il PDF la stampa fino a 2.000 caratteri e oltre dà dieci segmenti accorciati, e il summary ridotto per la lettura ne porta fino a 3.000 caratteri.
 
-Per tenere tutto in locale si usano `--no-agent`, `--no-synth` e `--no-speech`. Come skill, la conversazione stessa passa da Claude Code.
+Per evitare le chiamate a Claude si lancia `analyze` con `--no-agent --no-speech` e `report` con `--no-synth`. Per evitare anche gli scaricamenti dei modelli si aggiunge `--no-semantic --no-clap` ad `analyze`, mentre `report` analizza sempre con PANNs e CLAP. Quando si usa il toolkit come skill, la conversazione passa da Claude Code.
 
 ## Limiti
 
-- **Lingua.** Report, descrizione, messaggi e prompt CLAP sono in italiano, e la descrizione automatica ha alcune frasi sgrammaticate. `--lang en` e `--birdnet` sono accettate e per ora restano senza effetto. `--report md` salta il PDF e la lettura compositiva e scrive il solo JSON.
-- **Lettura compositiva.** Claude Code 2.1.353 rifiuta il modo in cui la release 0.22.0 nomina l'agente, quindi il report esce senza la lettura. Con una lettura mancata o fallita, `agent --pdf` sovrascrive la lettura precedente e rifà il PDF con sei grafici. Le misure e gli altri grafici sono stati provati e funzionano.
+- **Lingua.** Report, descrizione, messaggi e prompt CLAP sono in italiano, e la descrizione automatica ha alcune frasi sgrammaticate. `--lang en` e `--birdnet` sono accettate e per ora restano senza effetto. `--report md` non scrive Markdown e salta il PDF e la lettura compositiva, mentre restano JSON, grafici ed eventuali trascrizioni. Per il solo summary si usa `--report json --no-graphics --no-speech`.
+- **Lettura compositiva.** Claude Code 2.1.353 rifiuta il modo in cui la release 0.22.0 nomina l'agente, quindi il report esce senza la lettura. Con una lettura mancata o fallita, `agent` scrive il messaggio diagnostico sopra un eventuale `_agent.md` precedente, e `agent --pdf` sostituisce anche il report con uno che ha al più tre grafici (spettrogramma, sezioni, bande). Conviene tenerne una copia o usare un'altra cartella di uscita. Le misure e i grafici di `analyze` sono stati provati e funzionano.
 - **Cartelle.** `analyze` legge il solo primo livello di una cartella. Due registrazioni con lo stesso nome prima dell'estensione, come `passeggiata.wav` e `passeggiata.flac`, o con nomi che differiscono solo per spazi e trattini bassi, scrivono negli stessi file di uscita. Il comando esce con stato 0 anche quando un file fallisce.
 - **Le etichette sono ipotesi.** I due modelli sono addestrati su audio generico, e i suoni deboli, lontani o sovrapposti li confondono. I controlli rispetto a PANNs segnalano anche suoni animali il cui prompt italiano contiene una parola del canto. Le etichette si leggono ascoltando.
-- **Gli indici vogliono registrazioni confrontabili.** Spettro, indici e curva dell'energia usano un segnale a 22,05 kHz, con la frequenza di Nyquist a 11,025 kHz, mentre i confini delle sezioni usano anche i classificatori, calcolati a frequenze più alte. L'ACI di serie somma blocchi di cinque secondi, quindi cresce con la durata. Attrezzatura, distanza e trattamento possono cambiare gli indici. Il summary segna come fuori dalla lettura ecologica le registrazioni dominate da musica o parlato e l'NDSI dominato dall'acqua.
-- **Sezioni.** La forma si taglia su finestre di dieci secondi. Dai 20 secondi in su le sezioni sono sempre almeno due, anche con un suono uniforme. Sotto i 20 secondi c'è una sezione sola, con valori segnaposto.
-- **Benchmark.** Nel metodo lessicale precisione e richiamo delle parentele stilistiche hanno la stessa formula, e la lettura si estrae dal PDF fino al colofone, quindi con una lettura mancante entrano nel confronto anche le tabelle. Vale come punteggio esplorativo.
-- **Aiuto superato.** L'aiuto di `--ecoacoustic-backend` cita un cambio previsto per la versione 0.10.0. `SKILL.md` dà come predefiniti `--compare all` e PDF più JSON, mentre la riga di comando usa `none` e `pdf`, e mette BirdNET fra le funzioni.
+- **Gli indici vogliono registrazioni confrontabili.** Spettro, indici e curva dell'energia usano un segnale a 22,05 kHz, con la frequenza di Nyquist a 11,025 kHz, mentre i confini delle sezioni usano anche i classificatori, PANNs a 32 kHz e CLAP a 48 kHz (YAMNet a 16 kHz). L'ACI di serie somma blocchi di cinque secondi, quindi cresce con la durata. Attrezzatura, distanza e trattamento possono cambiare gli indici. Col classificatore acceso, il summary segna una registrazione come fuori dalla lettura ecologica quando Music o Speech è al primo posto con un punteggio di almeno 0,15 e nessuna classe naturale arriva a 0,05, e aggiunge un avviso a un NDSI di almeno 0,30 quando l'acqua ha un punteggio di almeno 0,10 e superiore a quello degli animali.
+- **Sezioni.** Il toolkit trova le sezioni su finestre di dieci secondi. Dai 20 secondi in su le sezioni sono sempre almeno due, anche con un suono uniforme. Sotto i 20 secondi c'è una sezione sola, con valori segnaposto.
+- **Benchmark.** Nel metodo lessicale precisione e richiamo delle parentele stilistiche hanno la stessa formula. Con ogni metodo il testo preso da un PDF va dalla lettura al colofone, quindi entrano nel confronto anche le sezioni tecniche e le tabelle che la seguono. L'interpretazione da sola si passa in un file Markdown o di testo con `--agent-source`, e i punteggi valgono come esplorativi.
+- **Aiuto superato.** L'aiuto di `--ecoacoustic-backend` cita un cambio previsto per la versione 0.10.0. `SKILL.md` dà come predefinito `--compare all`, mentre la riga di comando usa `none`, mette BirdNET fra le funzioni, chiama la trascrizione facoltativa e dice che l'agente riceve il summary completo. Il comportamento descritto qui è quello della release 0.22.0, che scrive il summary JSON con ogni formato di report.
 - **Profili di riferimento.** I quattro profili (Parmegiani, Westerkamp, Ferrari, Krause) sono stime dalla letteratura, e `--compare` è sperimentale.
-- **Attribuzione nei PDF.** Copertina, metadati e colofone di ogni PDF, report comparativi compresi, portano il nome e l'istituzione dell'autore del toolkit, scritti in `scripts/report_pdf.py`.
+- **Attribuzione nei PDF.** Il nome dell'autore del toolkit, scritto nel codice, sta nei metadati e nel colofone dei report singoli e comparativi e nei metadati del PDF di `compare`. L'istituzione dell'autore sta sulla copertina del report singolo e nel colofone di quello comparativo.
 
 ## Prove
 
@@ -187,7 +187,7 @@ python -m pytest tests/ -q -m "not models"   # circa mezzo minuto, senza scarica
 python -m pytest tests/ -q -rs               # con i modelli neurali
 ```
 
-L'integrazione continua installa il toolkit su Ubuntu con gli stessi vincoli, lancia la prima suite e analizza l'esempio senza i modelli neurali. Quattordici prove portano il marcatore `models`. Alcune chiedono anche Apple Silicon (MPS), `SOUNDSCAPE_BENCHMARK=1`, una propria registrazione di parlato in `tests/fixtures/speech_italian.wav` o i pacchetti di `requirements-embedding.txt`, e senza si saltano. `-rs` ne scrive i motivi.
+L'integrazione continua installa il toolkit su Ubuntu con gli stessi vincoli, lancia la prima suite e analizza l'esempio senza i modelli neurali. Quattordici prove portano il marcatore `models`. Alcune chiedono anche Apple Silicon (MPS), `SOUNDSCAPE_BENCHMARK=1`, i pacchetti di `requirements-embedding.txt`, una propria registrazione di parlato italiano in `tests/fixtures/speech_italian.wav`, o il checkpoint di CLAP già presente all'avvio di pytest. Se manca un requisito, pytest salta la prova e `-rs` ne mostra il motivo.
 
 ## Come citare
 

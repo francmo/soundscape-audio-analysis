@@ -14,9 +14,15 @@ scritta con `metadata.path` e `metadata.filename` mascherati. L'agent
 non puo' piu' dedurre toponimi, itinerari o scene dal nome del file o
 dal path della cartella parent. Il summary originale su disco resta
 invariato ed e' ancora quello usato dal PDF e dalla catena di analisi.
+
+v0.22.1: l'agente si sceglie con `--agent <nome>`. Claude Code legge ora il
+valore di `--agents` come JSON o come file, e la lettura compositiva mancava
+da ogni PDF. La copia mascherata sta in una cartella temporanea tutta sua,
+aperta a Claude con `--add-dir`, perché coi permessi di serie `claude -p` non
+legge fuori dalla cartella di lavoro. Senza la definizione dell'agente parte
+il solo prompt, che contiene già le istruzioni.
 """
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -33,6 +39,8 @@ from .locale_it import MESSAGGI_SISTEMA
 AGENT_NAME = "soundscape-composer-analyst"
 PROMPT_TEMPLATE_PATH = config.TEMPLATES_DIR / "agent_prompt.md"
 AGENT_PAYLOAD_MASK = "<mascherato per agent>"
+# Gli stessi strumenti della definizione dell'agente, sola lettura.
+AGENT_TOOLS = "Read,Grep,Glob"
 
 
 def _load_summary_safe(summary_path: Path) -> dict | None:
@@ -54,8 +62,9 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
     inneschino inferenze di scena, luogo, itinerario non supportate dal
     contenuto audio (Patch 1 anti-filename/path leakage, v0.12.5).
 
-    Il summary originale su disco resta invariato. Il file temporaneo
-    ritornato va rimosso a cura del chiamante.
+    Il summary originale su disco resta invariato. Il file ritornato sta in
+    una cartella temporanea tutta sua (v0.22.1), da rimuovere a cura del
+    chiamante.
 
     Se la sanificazione fallisce, ritorna il path originale (comportamento
     di degradazione: meglio correre il rischio di leakage che bloccare la
@@ -86,22 +95,17 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
             if chiave in file_blocco:
                 file_blocco[chiave] = AGENT_PAYLOAD_MASK
 
-    fd, tmp = tempfile.mkstemp(prefix="soundscape_agent_payload_", suffix=".json")
+    cartella: Path | None = None
     try:
         # v0.22.0 (rilievo R12 di Argon sulla 0.21.0). JSON standard, con i
         # valori non finiti dei summary precedenti scritti come null.
         from .serialization import dumps
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(dumps(summary))
+        cartella = Path(tempfile.mkdtemp(prefix="soundscape_agent_"))
+        copia = cartella / "payload.json"
+        copia.write_text(dumps(summary), encoding="utf-8")
     except Exception as e:  # noqa: BLE001
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-        try:
-            Path(tmp).unlink(missing_ok=True)
-        except OSError:
-            pass
+        if cartella is not None:
+            shutil.rmtree(cartella, ignore_errors=True)
         print(
             f"[agent_bridge] scrittura payload sanificato fallita, uso path "
             f"originale: {e}",
@@ -109,7 +113,33 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
         )
         return summary_path
 
-    return Path(tmp)
+    return copia
+
+
+def _comando_claude(prompt: str, cartella_payload: Path,
+                    con_definizione: bool = True) -> list[str]:
+    """Riga di comando di `claude -p` per la lettura compositiva (v0.22.1).
+
+    `con_definizione` sceglie l'agente per nome; senza, la sessione riceve il
+    solo prompt. In tutti e due i casi restano gli strumenti di lettura e
+    l'accesso alla cartella del payload.
+    """
+    comando = ["claude", "-p", prompt]
+    if con_definizione:
+        comando += ["--agent", AGENT_NAME]
+    return comando + ["--tools", AGENT_TOOLS, "--add-dir", str(cartella_payload)]
+
+
+def _definizione_assente(returncode: int, stderr: str) -> bool:
+    """True se Claude Code non trova la definizione dell'agente, che sta fuori
+    dal repository in `~/.claude/agents/`."""
+    return returncode != 0 and AGENT_NAME in stderr and "not found" in stderr
+
+
+def _e_una_lettura(testo: str) -> bool:
+    """Una lettura ha almeno un titolo markdown. Una riga di Claude Code o un
+    «non riesco a leggere il file» esce con codice 0 e finiva nel PDF."""
+    return any(riga.startswith("## ") for riga in testo.splitlines())
 
 
 def _build_prompt(summary_path: Path, narrative_md: str | None = None) -> str:
@@ -185,7 +215,7 @@ def invoke_composer_analyst(summary_path: Path,
         prompt = _build_prompt(sanitized_path, narrative_md=narrative_md)
         prompt_size = len(prompt.encode("utf-8"))
         print(
-            f"[agent_bridge] invoco claude -p --agents {AGENT_NAME}, prompt "
+            f"[agent_bridge] invoco claude -p --agent {AGENT_NAME}, prompt "
             f"{prompt_size} byte, timeout {timeout_s} s, retries={retries}",
             file=sys.stderr, flush=True,
         )
@@ -194,21 +224,38 @@ def invoke_composer_analyst(summary_path: Path,
         last_returncode: int | None = None
         last_stderr: str = ""
         attempts = 0
+        con_definizione = True
+
+        def _chiama() -> subprocess.CompletedProcess:
+            return subprocess.run(
+                _comando_claude(prompt, sanitized_path.parent, con_definizione),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+
         for attempt in range(retries + 1):
             attempts = attempt + 1
             t0 = time.perf_counter()
             try:
-                result = subprocess.run(
-                    ["claude", "-p", prompt, "--agents", AGENT_NAME],
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_s,
-                )
+                result = _chiama()
+                if con_definizione and _definizione_assente(
+                        result.returncode, result.stderr or ""):
+                    # Rifiuto immediato, prima di ogni lavoro del modello, che
+                    # non consuma un tentativo.
+                    print(
+                        f"[agent_bridge] definizione di {AGENT_NAME} assente, "
+                        "invio il solo prompt",
+                        file=sys.stderr, flush=True,
+                    )
+                    con_definizione = False
+                    result = _chiama()
                 elapsed = time.perf_counter() - t0
                 last_returncode = result.returncode
                 last_stderr = (result.stderr or "").strip()
                 stdout_clean = (result.stdout or "").strip()
-                if result.returncode == 0 and stdout_clean:
+                if result.returncode == 0 and _e_una_lettura(stdout_clean):
                     print(
                         f"[agent_bridge] OK tentativo {attempts}/{retries + 1} "
                         f"in {elapsed:.1f} s, output {len(stdout_clean)} char",
@@ -223,9 +270,13 @@ def invoke_composer_analyst(summary_path: Path,
                         "last_returncode": result.returncode,
                         "last_stderr_excerpt": last_stderr[:500],
                         "elapsed_s": round(elapsed, 1),
+                        "agent_definition": con_definizione,
                     }
-                # returncode 0 ma stdout vuoto, oppure returncode != 0
-                if result.returncode == 0:
+                # returncode 0 senza una lettura, oppure returncode != 0
+                if result.returncode == 0 and stdout_clean:
+                    last_error = "risposta senza i titoli della lettura"
+                    last_stderr = last_stderr or stdout_clean
+                elif result.returncode == 0:
                     last_error = "output vuoto (returncode 0 ma stdout vuoto)"
                 else:
                     last_error = f"returncode {result.returncode}"
@@ -272,7 +323,7 @@ def invoke_composer_analyst(summary_path: Path,
                 f"Errore: {last_error}. "
                 f"Tentativi: {attempts}. Stderr: {last_stderr[:200]}. "
                 "Puoi invocare manualmente l'agente con: "
-                f"claude -p '...' --agents {AGENT_NAME}"
+                f"claude -p '...' --agent {AGENT_NAME}"
             ),
             "fallback_used": True,
             "error": last_error,
@@ -284,7 +335,4 @@ def invoke_composer_analyst(summary_path: Path,
     finally:
         # v0.12.5: pulizia payload temporaneo sanificato.
         if sanitized_is_temp:
-            try:
-                sanitized_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            shutil.rmtree(sanitized_path.parent, ignore_errors=True)

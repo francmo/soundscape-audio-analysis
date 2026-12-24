@@ -32,21 +32,21 @@ The recording splits into two sections at 40 seconds. Biophony dominates the fir
 
 ## Install
 
-You need Git, Python 3.12, FFmpeg and wget, which fetches the PANNs labels on first use. Development and testing take place on Apple silicon Macs, and the CI workflow targets Ubuntu.
+You need Git, Python 3.12 and FFmpeg. Development and testing take place on Apple silicon Macs, and the CI workflow targets Ubuntu.
 
 ```sh
-brew install git python@3.12 ffmpeg wget                    # macOS
-sudo apt install git python3.12-venv ffmpeg wget            # Ubuntu 24.04
+brew install git python@3.12 ffmpeg                         # macOS
+sudo apt install git python3.12-venv ffmpeg                 # Ubuntu 24.04
 
 git clone https://github.com/francmo/soundscape-audio-analysis.git
 cd soundscape-audio-analysis
 python3.12 -m venv venv
 . venv/bin/activate
-pip install -r requirements.txt torchvision mistune -c constraints.txt
+pip install -r requirements.txt -c constraints.txt
 pip install -e .
 ```
 
-`constraints.txt` pins the package versions tested with release 0.22.0. With PyTorch 2.16, the latest at the time of testing, the PANNs checkpoint fails to load. `torchvision` and `mistune` are named on the command line because CLAP and the PDF reports need them and the `requirements.txt` of this release leaves them out. On Linux without a GPU, add `--extra-index-url https://download.pytorch.org/whl/cpu` to the first `pip install` for the smaller build of PyTorch. On macOS the environment takes about 3 GB.
+`constraints.txt` pins the package versions tested with release 0.22.1. Without it pip takes newer ones, and `requirements.txt` keeps PyTorch below 2.16, the first version that rejects the PANNs checkpoint. On Linux without a GPU, add `--extra-index-url https://download.pytorch.org/whl/cpu` to the first `pip install` for the smaller build of PyTorch. On macOS the environment takes about 3 GB.
 
 ## Quick start
 
@@ -79,6 +79,8 @@ soundscape analyze examples/mountain-village.flac --no-semantic --no-clap --no-a
 
 `soundscape <command> --help` lists the options, in Italian. For long `analyze` and `report` jobs, `--low-impact` asks the numerical libraries for four threads, keeps any thread settings already in the environment and tries to lower the process priority.
 
+To sign the PDF reports, write your name in `author.txt`, in the folder of the toolkit. Its first line goes on the cover and in the metadata. Without the file, the reports carry no author.
+
 ## Use it as a Claude Code skill
 
 Clone the repository into your Claude Code skills directory and create the environment there, in `venv/`.
@@ -88,10 +90,10 @@ git clone https://github.com/francmo/soundscape-audio-analysis.git ~/.claude/ski
 cd ~/.claude/skills/soundscape-audio-analysis
 python3.12 -m venv venv
 . venv/bin/activate
-pip install -r requirements.txt torchvision mistune -c constraints.txt
+pip install -r requirements.txt -c constraints.txt
 ```
 
-Ask Claude Code to analyse a recording or compare a folder of recordings. Claude reads [`SKILL.md`](SKILL.md) and runs the commands through `bin/soundscape`, which activates the environment. The wrapper runs from the skill folder, so give absolute paths for recordings, annotations and output folders. The compositional reading expects an agent definition, `soundscape-composer-analyst`, kept outside this repository.
+Ask Claude Code to analyse a recording or compare a folder of recordings. Claude reads [`SKILL.md`](SKILL.md) and runs the commands through `bin/soundscape`, which activates the environment. Relative paths count from the folder where you call it. The compositional reading uses an agent definition, `soundscape-composer-analyst`, kept outside this repository. Without it, Claude receives the prompt alone, which already contains the instructions.
 
 ## What it measures
 
@@ -116,7 +118,7 @@ The summary is standard JSON, with `null` for a value that could not be measured
 
 ```jsonc
 {
-  "version": "0.22.0",
+  "version": "0.22.1",
   "calc_revision": "0.22.0",
   "metadata": { "filename": "mountain-village.flac", "duration_s": 60.0, "sr": 44100 },
   "technical": { "lufs": { "integrated_lufs": -23.0, "lra": 23.9, "true_peak_db": -6.8 } },
@@ -161,7 +163,7 @@ The measurements run locally. The network comes in at two points.
 
 - **Model downloads.** On first use the toolkit downloads PANNs from Zenodo and GitHub, CLAP and its text models from Hugging Face, and Whisper large-v3 (about 3 GB) when a transcription starts. YAMNet, with `--semantic-backend yamnet`, comes from TensorFlow Hub. `benchmark --method embedding` and `--method hybrid` load a sentence-transformers model of about 1 GB from Hugging Face, after the optional packages in `requirements-embedding.txt`, and fall back to the lexical method without them.
 - **Calls to Claude** through the `claude` command, when it is installed.
-  - `analyze` asks for a compositional reading by default, for PDF output. The prompt carries the instructions, the segmented description and hints, and Claude reads a reduced summary with technical and semantic data, sections, any attribution given with `--known-piece`, up to 3,000 characters of the transcript and its first 15 segments. Claude reads a temporary copy with the file name masked, while the prompt names the path of that copy, and diagnostic messages in the summary can carry local paths. If the masked copy cannot be written, the original reduced summary goes out. A failed call is tried again. `--no-agent` switches the reading off, and the `agent` command asks for it on an existing summary.
+  - `analyze` asks for a compositional reading by default, for PDF output. The prompt carries the instructions, the segmented description and hints, and Claude reads a reduced summary with technical and semantic data, sections, any attribution given with `--known-piece`, up to 3,000 characters of the transcript and its first 15 segments. Claude reads a temporary copy with the file name masked and without the diagnostic lines of FFmpeg, while the prompt names the path of that copy. It has tools for reading only. If the masked copy cannot be written, no call starts. A failed call is tried again. `--no-agent` switches the reading off, and the `agent` command asks for it on an existing summary.
   - `report` asks for a synthesis of the whole folder. Its prompt carries the corpus title (the folder name by default), the number and duration of the files analysed successfully and local paths. Claude is asked to read reduced summaries that keep the file names and any transcript already in them, and a style reference, the bundled Villa Ficana report or the file given with `--golden`. A failed call is tried again, with a fallback model after a timeout. `--no-synth` skips the call and still saves the prompt, which `report-resynth` sends later.
   - The translation of a transcript runs only with `SOUNDSCAPE_TRADUZIONE_CLOUD=1`, and then it sends the whole original transcript, in parts above 8,000 characters, also with `--no-agent`. Without it, the summary and the `_transcript.txt` file keep the full original transcript, the PDF prints it up to 2,000 characters and ten shortened segments beyond that, and the reduced summary for the reading carries up to 3,000 characters.
 
@@ -169,16 +171,14 @@ To avoid calls to Claude, run `analyze` with `--no-agent --no-speech` and `repor
 
 ## Limits
 
-- **Language.** Report, description, messages and CLAP prompts are in Italian, and the automatic description has some ungrammatical sentences. `--lang en` and `--birdnet` are accepted and have no effect yet. `--report md` writes no Markdown and skips the PDF and the compositional reading, while JSON, charts and any transcript remain. For the summary alone, use `--report json --no-graphics --no-speech`.
-- **Compositional reading.** Claude Code 2.1.353 rejects the way release 0.22.0 names the agent, so the report comes out without the reading. With a missing or failed reading, `agent` writes the diagnostic message over any previous `_agent.md`, and `agent --pdf` also replaces the report with one that has at most three charts (spectrogram, sections, bands). Keep a copy or use another output folder. The measurements and the charts of `analyze` were tested and work.
-- **Folders.** `analyze` reads only the top level of a folder. Two recordings with the same name before the extension, such as `walk.wav` and `walk.flac`, or with names that differ only in spaces and underscores, write to the same output files. The command exits with status 0 even when a file fails.
+- **Language.** Report, description, messages and CLAP prompts are in Italian. `--report json` skips the PDF and the compositional reading, while charts and any transcript remain. For the summary alone, add `--no-graphics --no-speech`.
+- **Compositional reading.** When the reading fails, `analyze` still writes the PDF, names the recording at the end and exits with status 0. `agent` writes the diagnostic message over any previous `_agent.md`, and `agent --pdf` also replaces the report with one that has at most three charts (spectrogram, sections, bands). Keep a copy or use another output folder.
+- **Folders.** `analyze` reads only the top level of a folder and names the subfolders with recordings that it leaves out. It stops before the first analysis when two recordings would write to the same output files, such as `walk.wav` and `walk.flac`, or names that differ only in spaces and underscores. When a file fails, the others go on, and the command exits with status 1.
 - **Labels are guesses.** The two models were trained on general audio, and quiet, distant or layered sounds confuse them. The checks against PANNs also flag animal sounds whose Italian prompt contains a word for singing. Read the labels while you listen.
 - **Indices need comparable recordings.** Spectrum, indices and energy curve use a 22.05 kHz signal, with a Nyquist frequency of 11.025 kHz, while section boundaries also use the classifiers, PANNs at 32 kHz and CLAP at 48 kHz (YAMNet at 16 kHz). The default ACI adds up five-second blocks, so it grows with duration. Equipment, distance and processing can change the indices. With the classifier on, the summary marks a recording as outside the ecological reading when Music or Speech comes first with a score of at least 0.15 and no natural class reaches 0.05, and it adds a caveat to an NDSI of at least 0.30 when water scores at least 0.10 and above animals.
 - **Sections.** The toolkit identifies sections on ten-second windows. From 20 seconds there are always at least two sections, even when the sound is uniform. Under 20 seconds there is one section with placeholder values.
-- **Benchmark.** In the lexical method, precision and recall of the stylistic references share the same formula. With every method, the text taken from a PDF runs from the reading to the colophon, so the technical sections and tables after it enter the comparison. Pass the interpretation alone in a Markdown or text file with `--agent-source`, and use the scores as exploratory.
-- **Outdated help.** The help text for `--ecoacoustic-backend` mentions a change planned for version 0.10.0. `SKILL.md` gives `--compare all` as default, while the command line uses `none`, lists BirdNET among the functions, calls the transcription opt-in and says that the agent receives the full summary. The behaviour described in this README is the one of release 0.22.0, which writes the JSON summary with every report format.
+- **Benchmark.** In the lexical method, precision and recall of the stylistic references share the same formula. The text taken from a PDF report is the compositional reading alone, and a report without a reading is refused. `--agent-source` takes any interpretation in a PDF, Markdown or text file. Use the scores as exploratory.
 - **Reference profiles.** The four profiles (Parmegiani, Westerkamp, Ferrari, Krause) are estimates from the literature, and `--compare` is experimental.
-- **PDF attribution.** The name of the author of the toolkit, written in the code, is in the metadata and the colophon of the single and comparative reports and in the metadata of the PDF of `compare`. The author's institution is on the cover of the single report and in the colophon of the comparative one.
 
 ## Tests
 
@@ -198,8 +198,8 @@ Please cite the software and the working paper. On GitHub, *Cite this repository
   author  = {Mariano, Francesco},
   title   = {{Soundscape Audio Analysis}},
   year    = {2026},
-  version = {v0.22.0},
-  doi     = {10.5281/zenodo.25318141},
+  version = {v0.22.1},
+  doi     = {10.5281/zenodo.DA-ASSEGNARE},
   url     = {https://github.com/francmo/soundscape-audio-analysis}
 }
 
@@ -219,7 +219,7 @@ Please cite the software and the working paper. On GitHub, *Cite this repository
 }
 ```
 
-The DOI of the software above belongs to version 0.22.0. [10.5281/zenodo.24985918](https://doi.org/10.5281/zenodo.24985918) always leads to the latest version, and so does the DOI of the working paper.
+The DOI of the software above belongs to version 0.22.1. [10.5281/zenodo.24985918](https://doi.org/10.5281/zenodo.24985918) always leads to the latest version, and so does the DOI of the working paper.
 
 ## Licenses
 

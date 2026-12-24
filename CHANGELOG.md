@@ -1,11 +1,44 @@
 # Changelog
 
-## [Non rilasciato]
+## [0.22.1] - 2026-12-24
 
-Documenti, esempio e integrazione continua. Il calcolo resta quello della 0.22.0.
+La lettura compositiva torna nei PDF, l'installazione da zero funziona e cinque rilievi della revisione della vetrina sono chiusi. **I valori calcolati restano quelli della 0.22.0** e la revisione del calcolo resta 0.22.0. Sull'esempio i 1157 valori del summary coincidono, tolti data, tempi, versione e le frasi corrette della descrizione.
 
-- `README.md` in inglese e `README.it.md` in italiano, con installazione e uso da riga di comando e come skill, misure, formato del summary, scambio con l'Atelier, dati che escono dal computer e limiti noti della 0.22.0.
-- `constraints.txt` con le versioni su cui la 0.22.0 è stata provata. Con PyTorch 2.16 il checkpoint di PANNs non si carica, e `requirements.txt` lascia fuori torchvision, che laion-clap importa, e mistune, che serve ai report; il comando d'installazione dei README li aggiunge.
+### Lettura compositiva
+
+- L'agente si sceglie con `--agent`. Claude Code (visto dalla 2.1.353) legge il valore di `--agents` come JSON o come file, e `analyze` scriveva il PDF senza la lettura.
+- La copia mascherata del payload sta in una cartella temporanea tutta sua, aperta con `--add-dir`. Coi permessi di serie `claude -p` non legge fuori dalla cartella di lavoro, quindi la lettura mancava anche a chi aveva l'agente. Gli strumenti sono Read, Grep e Glob.
+- Senza la definizione dell'agente, che sta fuori dal repository, parte il solo prompt, che contiene le istruzioni.
+- Una risposta senza titoli Markdown, per esempio «non riesco a leggere il file» con stato 0, conta come fallimento e si ritenta.
+- `analyze` elenca alla fine le registrazioni rimaste senza lettura.
+- Nel PDF la lettura passa dal renderer Markdown del report di corpus. Quello di prima fondeva gli elenchi in una riga, lasciava gli apici inversi e metteva in grassetto la sola prima occorrenza di ogni paragrafo.
+
+### Installazione
+
+- `requirements.txt` elenca `torchvision`, che laion-clap importa senza dichiararla, e `mistune`, e tiene torch sotto la 2.16, la prima versione che rifiuta il checkpoint di PANNs, salvato nel formato precedente a PyTorch 1.6. Dalla 2.11 alla 2.15 si carica.
+- Le etichette di PANNs si scaricano prima di importare `panns_inference`, che altrimenti le chiede a `wget`. `wget` esce dai requisiti.
+- Un modello prende il suo nome solo a scaricamento finito, e un checkpoint di PANNs troncato o un CSV delle etichette incompleto si riscaricano.
+
+### Opzioni e testi
+
+- `--birdnet`, `--lang en` e `--report md` erano accettate senza effetto e ora sono un errore. `--lang it` resta accettata.
+- La firma dei PDF viene dalla prima riga di `author.txt`, nella cartella della skill e fuori dal repository. Il nome dell'autore del toolkit e la sua istituzione erano scritti nel codice, quindi firmavano i report di chiunque; escono anche dal prompt di sintesi, dal prompt dell'agente e dalla scheda di annotazione.
+- Le aperture della descrizione segmentata reggono la frase che segue («La distribuzione in frequenza il centroide si colloca» diventa «Nella distribuzione in frequenza il centroide si colloca»).
+- Accenti al posto degli apostrofi nella didascalia della timeline CLAP, negli aiuti dei comandi e nei messaggi.
+- `SKILL.md` e aiuti allineati ai valori predefiniti della riga di comando, peso del checkpoint CLAP corretto (2,35 GB).
+
+### Dalla revisione di Astra della vetrina (lotto S1, 21/12/2026)
+
+- A01, `analyze` si ferma prima della prima analisi quando due file scriverebbero le stesse uscite, come già faceva `report`, e nomina le sottocartelle con audio che lascia fuori.
+- A02, `analyze` esce con stato 1 quando un file fallisce, ed elenca riusciti e falliti.
+- A05, `benchmark` prende dal PDF la sola lettura, che prima arrivava al colofone, cerca il più recente fra `_agent.md` e `_report.pdf` col nome che gli altri comandi scrivono, e rifiuta un segnaposto.
+- C02, se la copia mascherata non si scrive la chiamata a Claude non parte. Dalla copia escono anche le righe di FFmpeg, che riportano il percorso del file.
+- E04, attraverso `bin/soundscape` i percorsi relativi valgono dalla cartella di chi chiama per tutti i comandi, uscite nuove comprese. Prima un `--output` nuovo finiva nella cartella della skill e un omonimo della skill vinceva sul file dell'utente. Le chiamate a Claude restano nella cartella della skill.
+
+### Documenti, esempio e integrazione continua
+
+- `README.md` in inglese e `README.it.md` in italiano, con installazione e uso da riga di comando e come skill, misure, formato del summary, scambio con l'Atelier, dati che escono dal computer e limiti noti.
+- `constraints.txt` con le versioni provate.
 - `examples/` con un minuto di registrazione, summary, grafici e report PDF.
 - `CITATION.cff` col DOI di concetto e quello della versione. `tests/test_version.py` controlla insieme versione e data della prima voce di release, i campi del BibTeX @software dei due README, la frase che lo segue e i due DOI di `CITATION.cff`.
 - Marcatore pytest `models` per le 14 prove che usano i modelli scaricati, e workflow `ci.yml` che installa il toolkit su Ubuntu coi vincoli, lancia le altre e controlla summary, grafici e PDF dell'esempio analizzato senza modelli. Le tre prove locali di `test_embedding_match.py` girano anche senza sentence-transformers.

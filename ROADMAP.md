@@ -3,7 +3,7 @@
 Documento unico per orientarsi: cosa fa la skill oggi, cosa e' pianificato,
 chi fa cosa. Aggiornato a ogni release.
 
-**Versione corrente**: 0.22.0 (17 dicembre 2026, DOI di versione 10.5281/zenodo.25318141), revisione del calcolo 0.22.0
+**Versione corrente**: 0.22.1 (24 dicembre 2026, DOI di versione 10.5281/zenodo.DA-ASSEGNARE), revisione del calcolo 0.22.0
 **Test suite**: suite leggera 601 passed + 1 skipped (34 deselezionati per nome, i test dei modelli PANNs e CLAP; le prove del report di corpus analizzano comunque le fixture coi modelli reali), suite intera 634 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
 **Branch**: `main`
 **Aggiornamento ROADMAP**: 16 dicembre 2026 (v0.22.0, punti rimandati della
@@ -71,7 +71,7 @@ niente hash che invecchiano)
 - **Multicanale**: rilevamento layout (mono/stereo/quad/5.1/7.1/5.1.4/
   7.1.4), per-channel levels, downmix.
 - **Narrativa segmentata**: prosa italiana finestrata 30s.
-- **Lettura compositiva agente**: subprocess `claude -p --agents
+- **Lettura compositiva agente**: subprocess `claude -p --agent
   soundscape-composer-analyst`. **v0.5.1**: telemetria stderr per diagnosi
   failure mode (returncode, stderr completo, n. tentativi, durata).
 - **Report PDF**: copertina, metadati, livelli, diagnosi (con hum hint),

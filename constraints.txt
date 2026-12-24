@@ -1,5 +1,5 @@
-# Versions on which release 0.22.0 was tested, on Python 3.12 (macOS, Apple silicon).
-# Use with: pip install -r requirements.txt torchvision mistune -c constraints.txt
+# Versions on which release 0.22.1 was tested, on Python 3.12 (macOS, Apple silicon).
+# Use with: pip install -r requirements.txt -c constraints.txt
 absl-py==2.4.0
 annotated-doc==0.0.4
 annotated-types==0.7.0

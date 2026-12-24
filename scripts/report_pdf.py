@@ -23,6 +23,7 @@ from .locale_it import (
     INTESTAZIONI, PARAMETRI, MESSAGGI_SISTEMA, sanitize_italiano
 )
 from . import report_styles
+from .utils import autore_report
 from .version import skill_version
 
 
@@ -1523,8 +1524,9 @@ def build_report(
                        leftPadding=5 * mm, rightPadding=5 * mm,
                        topPadding=5 * mm, bottomPadding=5 * mm)
 
+    autore = autore_report()
     doc = BaseDocTemplate(str(output_path), pagesize=A4,
-                          title="Soundscape Audio Analysis", author="Francesco Mariano")
+                          title="Soundscape Audio Analysis", author=autore or None)
     doc.addPageTemplates([
         PageTemplate(id="cover", frames=cover_frame, onPage=_on_cover_page),
         PageTemplate(id="body", frames=body_frame, onPage=_on_body_page),
@@ -1546,7 +1548,8 @@ def build_report(
         story.append(Paragraph(f"<b>Corpus</b>: {_esc(corpus_title)}", styles["meta_cover"]))
     story.append(Spacer(1, 20 * mm))
     story.append(Paragraph(f"Data analisi: {date.today().isoformat()}", styles["meta_cover"]))
-    story.append(Paragraph("Francesco Mariano, Accademia di Belle Arti di Macerata", styles["meta_cover"]))
+    if autore:
+        story.append(Paragraph(_esc(autore), styles["meta_cover"]))
     # Fix v0.3.1: dopo la copertina passa al template body (sfondo bianco)
     story.append(NextPageTemplate("body"))
     story.append(PageBreak())
@@ -1616,7 +1619,7 @@ def build_report(
                 "Timeline delle famiglie semantiche CLAP: ogni colore corrisponde "
                 "a una macro-categoria (biofonia, geofonia, antropofonia umana/meccanica, "
                 "paesaggio urbano/geografico, musica e processing, oggetti astratti). "
-                "Intensita' del colore proporzionale al cosine score di similarita'.",
+                "Intensità del colore proporzionale al cosine score di similarità.",
                 styles["caption"],
             ))
         except Exception:
@@ -1741,8 +1744,8 @@ def build_report(
     # COLOFONE
     story.append(Spacer(1, 20))
     story.append(Paragraph(
-        "Documento prodotto dalla skill soundscape-audio-analysis di "
-        "Francesco Mariano. Font Libre Baskerville e Source Sans Pro (OFL). "
+        f"Documento prodotto con soundscape-audio-analysis v{skill_version()}. "
+        "Font Libre Baskerville e Source Sans Pro (OFL). "
         "Hum check con baseline locale, pre-check LUFS per classificazione "
         "semantica.",
         styles["caption"],
@@ -1939,9 +1942,10 @@ def build_corpus_report(
                        leftPadding=5 * mm, rightPadding=5 * mm,
                        topPadding=5 * mm, bottomPadding=5 * mm)
 
+    autore = autore_report()
     doc = BaseDocTemplate(str(output_path), pagesize=A4,
                           title=f"Corpus report - {corpus_title}",
-                          author="Francesco Mariano")
+                          author=autore or None)
     doc.addPageTemplates([
         PageTemplate(id="cover", frames=cover_frame, onPage=_on_corpus_cover),
         PageTemplate(id="body", frames=body_frame, onPage=_on_body_page),
@@ -1977,10 +1981,8 @@ def build_corpus_report(
     story.append(Paragraph(
         f"Data: {date.today().isoformat()}", styles["meta_cover"]
     ))
-    story.append(Paragraph(
-        "Francesco Mariano, Accademia di Belle Arti di Macerata",
-        styles["meta_cover"]
-    ))
+    if autore:
+        story.append(Paragraph(_esc(autore), styles["meta_cover"]))
     story.append(Paragraph(
         f"Skill soundscape-audio-analysis v{skill_version()}",
         styles["meta_cover"]
@@ -2075,8 +2077,8 @@ def build_corpus_report(
     story.append(PageBreak())
     story.append(Paragraph("Colofone", styles["h2"]))
     story.append(Paragraph(
-        f"Documento prodotto dalla skill soundscape-audio-analysis v{skill_version()} di "
-        "Francesco Mariano. Font Libre Baskerville e Source Sans Pro "
+        f"Documento prodotto con soundscape-audio-analysis v{skill_version()}. "
+        "Font Libre Baskerville e Source Sans Pro "
         "(licenza SIL OFL). Pipeline analitica: librosa + soundfile per il "
         "carico audio, ffmpeg ebur128 per i LUFS, PANNs CNN14 per la "
         "classificazione semantica primaria, LAION-CLAP per l'auto-tagging "
@@ -2088,8 +2090,8 @@ def build_corpus_report(
     story.append(Paragraph(
         f"Corpus: {_esc(corpus_title)}. File: {n_files}. "
         f"Durata totale: {_fmt_total_duration(dur)}. "
-        f"Data generazione: {date.today().isoformat()}. "
-        f"Francesco Mariano, Accademia di Belle Arti di Macerata.",
+        f"Data generazione: {date.today().isoformat()}."
+        + (f" {_esc(autore)}." if autore else ""),
         styles["body"]
     ))
 

@@ -73,3 +73,17 @@ def scarica_file(url: str, destinazione: Path) -> None:
         parziale.replace(destinazione)
     finally:
         parziale.unlink(missing_ok=True)
+
+
+def autore_report() -> str:
+    """Firma dei report PDF, dalla prima riga di `author.txt` (v0.22.1).
+
+    Fino alla 0.22.0 il nome dell'autore del toolkit era scritto nel codice e
+    firmava anche i report di chi lo installava.
+    """
+    from . import config
+    try:
+        righe = config.AUTHOR_FILE.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return ""
+    return righe[0].strip() if righe else ""

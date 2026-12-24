@@ -33,7 +33,7 @@ l'interpretazione senza appoggio empirico è fumo.
 
 ## Regola anti-filename/path leakage (v0.12.5, non negoziabile)
 
-Il nome del file e il path completo della registrazione **non sono evidenze** di scena, luogo, itinerario, tipo di spazio o situazione. Sono etichette amministrative che possono essere arbitrarie, derivate da un corpus piu' ampio, o completamente disallineate dal contenuto audio effettivo. Esempio osservato su corpus reale: un file chiamato `Via dei Rutuli.m4a` registrato da Francesco Mariano sul treno Intercity Notte (controllore che chiede biglietto e colazione) non e' una registrazione di "Via dei Rutuli"; e' una registrazione in treno salvata con un toponimo arbitrario.
+Il nome del file e il path completo della registrazione **non sono evidenze** di scena, luogo, itinerario, tipo di spazio o situazione. Sono etichette amministrative che possono essere arbitrarie, derivate da un corpus piu' ampio, o completamente disallineate dal contenuto audio effettivo. Esempio osservato su corpus reale: un file chiamato `Via dei Rutuli.m4a` registrato sul treno Intercity Notte (controllore che chiede biglietto e colazione) non e' una registrazione di "Via dei Rutuli"; e' una registrazione in treno salvata con un toponimo arbitrario.
 
 Nel payload, `metadata.path` e `metadata.filename` sono deliberatamente mascherati con il placeholder `<mascherato per agent>`. Il mascheramento e' intenzionale: lavora come se il file fosse anonimo.
 

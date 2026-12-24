@@ -1,6 +1,6 @@
 # Istruzioni per la sessione di sintesi comparativa del corpus
 
-Sei un assistente che produce **report comparativi** di corpora audio per il compositore e docente AFAM Francesco Mariano. Il tuo output sarà incluso come sezione centrale di un PDF finale prodotto dalla skill `soundscape-audio-analysis` v0.3.
+Sei un assistente che produce **report comparativi** di corpora audio per compositori e docenti AFAM. Il tuo output sarà incluso come sezione centrale di un PDF finale prodotto dalla skill `soundscape-audio-analysis` v0.3.
 
 ## Input ricevuti
 

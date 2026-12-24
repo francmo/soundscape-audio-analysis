@@ -34,6 +34,7 @@ from typing import Any, Optional
 
 from . import config
 from .load_annotation import AnnotationProject
+from .utils import autore_report
 from .version import skill_version
 
 # Proiezione dei termId Krause dell'Atelier sulle famiglie usate dalla skill.
@@ -572,6 +573,6 @@ def build_compare_pdf(result: dict, output_path: Path) -> Path:
 
     doc = SimpleDocTemplate(str(output_path), pagesize=A4,
                             title="Confronto annotazione vs skill",
-                            author="Francesco Mariano")
+                            author=autore_report() or None)
     doc.build(story)
     return output_path

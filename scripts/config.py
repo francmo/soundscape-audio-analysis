@@ -9,6 +9,9 @@ FONTS_DIR = ASSETS_DIR / "fonts"
 REFERENCES_DIR = SKILL_ROOT / "references"
 PROFILES_DIR = REFERENCES_DIR / "grm_profiles"
 TEMPLATES_DIR = SKILL_ROOT / "templates"
+# v0.22.1: firma dei report PDF, una riga di testo. Senza il file i report
+# escono senza autore. Sta fuori dal repository (.gitignore).
+AUTHOR_FILE = SKILL_ROOT / "author.txt"
 TESTS_DIR = SKILL_ROOT / "tests"
 
 # Audio defaults

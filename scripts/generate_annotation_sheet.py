@@ -253,8 +253,7 @@ class SheetBuilder:
     def page_1_metadata_timeline(self) -> None:
         self.title("Scheda di annotazione soundscape")
         self.subtitle(
-            "Gold standard first-hand per validazione. Francesco Mariano, "
-            "Soundscape Audio Analysis."
+            "Gold standard first-hand per validazione. Soundscape Audio Analysis."
         )
         self.paragraph(
             "Compila questa scheda dopo un ascolto attento della registrazione.\n"

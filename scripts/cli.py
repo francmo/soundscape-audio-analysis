@@ -60,13 +60,11 @@ def _analyze_single(
     audio_path: Path,
     output_dir: Path,
     do_semantic: bool,
-    do_birdnet: bool,
     ecoacoustic_mode: str,
     do_agent: bool,
     multichannel_mode: str,
     report_format: str,
     compare_mode: str,
-    lang: str,
     semantic_backend: str | None = None,
     do_clap: bool = True,
     narrative_mode: str = "full",
@@ -548,19 +546,20 @@ def cli():
 @click.option("--semantic-backend", "semantic_backend",
               type=click.Choice(["panns", "yamnet"]), default=None,
               help=f"Backend classificatore (default: {config.SEMANTIC_BACKEND})")
-@click.option("--birdnet", is_flag=True, help="Riconoscimento avifauna BirdNET (opzionale)")
 @click.option("--ecoacoustic", "ecoacoustic_mode", type=click.Choice(["basic", "extended"]),
               default="basic", help="Modalità indici ecoacustici")
 @click.option("--ecoacoustic-backend", "ecoacoustic_backend",
               type=click.Choice(["legacy", "maad"]), default=None,
               help=f"Backend per calcolo indici ecoacustici (default: {config.ECO_BACKEND}). "
-                   "'legacy' = implementazione custom storica (v0.2+). 'maad' = wrapper "
-                   "scikit-maad (Ulloa et al. 2021). Il flip del default a 'maad' è "
-                   "previsto in v0.10.0 dopo parity test documentato nel research log.")
+                   "'legacy' = implementazione della skill (v0.2+). 'maad' = "
+                   "scikit-maad (Ulloa et al. 2021). I due motori danno valori su "
+                   "scale diverse, da tenere in confronti separati.")
 @click.option("--compare", "compare_mode", default="none",
-              help="all | <profile_id> | grm-experimental | none (default: none in v0.2)")
-@click.option("--report", "report_format", type=click.Choice(["pdf", "md", "json", "all"]),
-              default="pdf", help="Formato output report")
+              help="all | <profile_id> | grm-experimental | none (default: none)")
+@click.option("--report", "report_format", type=click.Choice(["pdf", "json", "all"]),
+              default="pdf",
+              help="pdf (default) e all scrivono il report PDF con la lettura "
+                   "compositiva, json si ferma prima. Il summary JSON esce sempre.")
 @click.option("--output", "output_dir", type=click.Path(path_type=Path),
               default=None, help="Directory di output (default: accanto al file audio)")
 @click.option("--multichannel", "multichannel_mode",
@@ -583,7 +582,7 @@ def cli():
 @click.option("--speech/--no-speech", "speech", default=None,
               help="Trascrizione dialoghi via faster-whisper + Silero VAD, con "
                    "traduzione italiana via claude -p. Tri-stato (v0.13.0): "
-                   "omesso -> auto (attiva se Speech >= 80%% dei frame PANNs); "
+                   "omesso -> auto (attiva se Speech >= 80% dei frame PANNs); "
                    "--speech -> forza attivazione; --no-speech -> forza disattivazione.")
 @click.option("--known-piece", "known_piece", type=str, default="",
               help="Attribuzione nota dell'opera nel formato 'Autore, Titolo, anno' "
@@ -610,12 +609,15 @@ def cli():
               help="v0.20.0: salta la generazione di tutti i grafici PNG (nel "
                    "caso heritage costavano 76 s a sessione e il client batch "
                    "li cancellava subito). Solo con --report json.")
-@click.option("--lang", type=click.Choice(["it", "en"]), default="it", help="Lingua output")
-def analyze_cmd(path, semantic, semantic_backend, birdnet, ecoacoustic_mode,
+# v0.22.1: i testi escono solo in italiano. L'opzione resta per gli script che
+# passano `--lang it`; `en` era accettato senza effetto e ora è un errore.
+@click.option("--lang", type=click.Choice(["it"]), default="it", hidden=True,
+              expose_value=False)
+def analyze_cmd(path, semantic, semantic_backend, ecoacoustic_mode,
                 ecoacoustic_backend, compare_mode,
                 report_format, output_dir, multichannel_mode, agent, clap, narrative_mode,
                 narrative_profile, speech, known_piece, low_impact, clap_vocab_paths,
-                no_graphics, lang):
+                no_graphics):
     """Analizza un file audio o una cartella di file audio.
 
     Esegue la pipeline completa: tecnica, hum, spettrale, ecoacustica,
@@ -636,8 +638,8 @@ def analyze_cmd(path, semantic, semantic_backend, birdnet, ecoacoustic_mode,
         raise click.UsageError(f"Path non trovato: {path}")
     if no_graphics and report_format != "json":
         raise click.UsageError(
-            "--no-graphics vale solo con --report json: il PDF e il "
-            "markdown hanno bisogno dei grafici."
+            "--no-graphics vale solo con --report json: il PDF ha bisogno "
+            "dei grafici."
         )
 
     files = list(_iter_audio_paths(path))
@@ -676,13 +678,11 @@ def analyze_cmd(path, semantic, semantic_backend, birdnet, ecoacoustic_mode,
                 audio_path=audio,
                 output_dir=output_dir,
                 do_semantic=semantic,
-                do_birdnet=birdnet,
                 ecoacoustic_mode=ecoacoustic_mode,
                 do_agent=agent,
                 multichannel_mode=multichannel_mode,
                 report_format=report_format,
                 compare_mode=compare_mode,
-                lang=lang,
                 semantic_backend=semantic_backend,
                 do_clap=clap,
                 narrative_mode=narrative_mode,
@@ -858,8 +858,8 @@ def report_command(folder, output_dir, corpus_title, rerun, yes, model,
                    "(McNemar esatto su top-1 e top-3).")
 @click.option("--truth", "truth_path", required=True,
               type=click.Path(path_type=Path),
-              help="CSV di verita': colonne id/chiave/stazione ed "
-                   "etichetta/label/tradizione. La chiave puo' essere lo stem "
+              help="CSV di verità: colonne id/chiave/stazione ed "
+                   "etichetta/label/tradizione. La chiave può essere lo stem "
                    "esatto del file o un suo prefisso.")
 @click.option("--eval-da", "eval_da", default=None, metavar="AAAAMMGG",
               help="Valuta solo i campioni con data >= AAAAMMGG nel path "
@@ -885,7 +885,7 @@ def vocab_eval_command(summaries_dir, vocab_path, vocab_b_path, truth_path,
                        eval_da, eval_match, sheet_path, durata_min, output_dir):
     """Valuta uno o due vocabolari CLAP su un corpus di summary (v0.20.0).
 
-    Legge gli embedding audio gia' presenti nei summary (nessuna ricattura),
+    Legge gli embedding audio già presenti nei summary (nessuna ricattura),
     applica il protocollo della campagna heritage: split obbligatorio fra
     sviluppo e valutazione, stratificazione per forma acustica, McNemar
     esatto appaiato fra due vocabolari, misura della concentrazione delle
@@ -933,7 +933,7 @@ def vocab_eval_command(summaries_dir, vocab_path, vocab_b_path, truth_path,
 @click.option("--group-map", "group_map_path", default=None,
               type=click.Path(path_type=Path),
               help="CSV chiave -> gruppo (colonne id/chiave/stazione e "
-                   "gruppo/etichetta; la chiave puo' essere un prefisso "
+                   "gruppo/etichetta; la chiave può essere un prefisso "
                    "dello stem). Alternativa a --group-by-parent.")
 def tabulate_command(summaries_dir, output_dir, group_by_parent,
                      group_map_path):
@@ -1062,21 +1062,21 @@ def enrich_cmd(annotation_path: Path, summary_path: Path, out_path: Path | None)
               help="Directory di output (default: accanto al summary.json)")
 @click.option("--known-piece", "known_piece", type=str, default="",
               help="Attribuzione utente esplicita (come in analyze). Sovrascrive "
-                   "eventuale valore gia' presente in summary.metadata.user_known_piece.")
+                   "eventuale valore già presente in summary.metadata.user_known_piece.")
 def agent_cmd(summary_path: Path, pdf: bool, output_dir: Path | None,
               known_piece: str):
     """Invoca solo l'agente compositivo su un summary.json esistente (v0.6.1).
 
-    Salta PANNs/CLAP/narrative/structure (gia' calcolati) e rigenera solo la
+    Salta PANNs/CLAP/narrative/structure (già calcolati) e rigenera solo la
     "Lettura compositiva". Utile per iterare sul prompt dell'agente o per
     riprocessare l'analisi dopo aggiornamenti delle istruzioni, senza rifare
     l'intera pipeline (5-10 minuti -> 30-90 secondi).
 
-    Modalita':
+    Modalità:
     - default: stampa il markdown dell'agente su stdout e salva `<base>_agent.md`
       accanto al summary.
     - `--pdf`: rigenera anche il PDF completo (richiede che `<base>_graphics/`
-      con gli spettrogrammi esista gia' accanto al summary).
+      con gli spettrogrammi esista già accanto al summary).
     """
     from . import agent_bridge, agent_payload, serialization, report_pdf
 
@@ -1209,7 +1209,7 @@ def benchmark_cmd(audio: Path, gold_path: Path, agent_source: Path | None, outpu
 
     Calcola precision/recall terminologici, Jaccard, precision/recall parentele
     stilistiche e score aggregato 0-100. Con --method embedding o hybrid usa la
-    similarita semantica per cogliere la sinonimia. Se l'output dell'agente non
+    similarità semantica per cogliere la sinonimia. Se l'output dell'agente non
     esiste, istruisce a lanciare `soundscape analyze` prima.
     """
     from . import benchmark as bench

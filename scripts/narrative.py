@@ -26,17 +26,17 @@ PANNS_TAX_PATH = config.REFERENCES_DIR / "panns_taxonomy_it.json"
 _OPENINGS_LEVELS = [
     "Il segmento si colloca",
     "Qui il materiale si presenta",
-    "Questo blocco temporale",
-    "Il contenuto",
+    "Questo blocco temporale si mantiene",
+    "Il contenuto resta",
 ]
 _OPENINGS_SPECTRUM = [
     "Spettralmente",
     "Sul piano timbrico",
-    "La distribuzione in frequenza",
+    "Nella distribuzione in frequenza",
 ]
 _OPENINGS_EVENTS = [
-    "Dal punto di vista degli eventi,",
-    "A livello di attività,",
+    "Dal punto di vista degli eventi, la grana",
+    "A livello di attività, la trama",
     "La grana temporale",
 ]
 

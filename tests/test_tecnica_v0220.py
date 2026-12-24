@@ -310,9 +310,9 @@ def test_la_cli_usa_le_statistiche_del_bundle(tmp_path, monkeypatch):
     wav = _stereo_tosato(tmp_path)
     (tmp_path / "out").mkdir()
     r = cli._analyze_single(audio_path=wav, output_dir=tmp_path / "out", do_semantic=False,
-                            do_birdnet=False, ecoacoustic_mode="basic", do_agent=False,
+                            ecoacoustic_mode="basic", do_agent=False,
                             multichannel_mode="auto", report_format="json",
-                            compare_mode="none", lang="it", do_clap=False,
+                            compare_mode="none", do_clap=False,
                             narrative_mode="none", no_graphics=True)
     assert chiamate == ["dati"]
     import json as _json

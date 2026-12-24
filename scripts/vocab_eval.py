@@ -170,14 +170,14 @@ def load_truth(path: Path) -> dict[str, str]:
     """
     righe = list(csv.DictReader(Path(path).open(encoding="utf-8")))
     if not righe:
-        raise VocabEvalError(f"file di verita' vuoto: {path}")
+        raise VocabEvalError(f"file di verità vuoto: {path}")
     campi = righe[0].keys()
     col_id = next((c for c in ("id", "chiave", "stazione") if c in campi), None)
     col_lab = next((c for c in ("etichetta", "label", "tradizione", "gruppo")
                     if c in campi), None)
     if not col_id or not col_lab:
         raise VocabEvalError(
-            f"il CSV di verita' deve avere colonne id/chiave/stazione ed "
+            f"il CSV di verità deve avere colonne id/chiave/stazione ed "
             f"etichetta/label/tradizione/gruppo, trovate: {sorted(campi)}"
         )
     return {r[col_id].strip(): r[col_lab].strip() for r in righe if r.get(col_id)}
@@ -453,7 +453,7 @@ def run_vocab_eval(
         else:
             c["gruppo"] = c["gruppo_proxy"]
     if senza_verita:
-        print(f"ATTENZIONE: {senza_verita} campioni senza etichetta di verita' "
+        print(f"ATTENZIONE: {senza_verita} campioni senza etichetta di verità "
               f"(esclusi dalle metriche di correttezza)")
     if sheet is not None:
         overlap = [c for c in campioni if c["gruppo"] != "senza_annotazione"]
@@ -514,7 +514,7 @@ def run_vocab_eval(
     gruppi_presenti = [g for g in list(GRUPPI) + ["senza_annotazione", "ignoto"]
                        if any(c["gruppo"] == g for c in campioni)]
     print(f"\ncampioni valutati {len(campioni)}"
-          + (f" (con verita' {len(con_verita_idx)})"
+          + (f" (con verità {len(con_verita_idx)})"
              if senza_verita else ""))
     for nome in nomi:
         righe = per_vocab[nome]

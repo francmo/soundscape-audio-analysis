@@ -173,7 +173,7 @@ class SpeechTranscriber:
         probability = float(info.language_probability or 0.0)
         if probability < config.WHISPER_LANG_CONF_WARN:
             print(
-                f"[Whisper] Lingua '{language}' rilevata con probabilita' "
+                f"[Whisper] Lingua '{language}' rilevata con probabilità "
                 f"bassa ({probability:.2f}): possibile audio multilingua",
                 file=sys.stderr,
                 flush=True,
@@ -263,7 +263,7 @@ def _translate_chunk(
     prompt = (
         "Traduci in italiano il seguente testo, preservando la struttura "
         "in paragrafi. Mantieni invariati i termini tecnici e i nomi propri. "
-        "Output: solo la traduzione, senza introduzioni ne' commenti.\n\n"
+        "Output: solo la traduzione, senza introduzioni né commenti.\n\n"
         + text
     )
     timeout_s = timeout_s or config.TRANSLATION_TIMEOUT_S

@@ -39,7 +39,8 @@ con profili di riferimento GRM, generazione di report PDF o schede di field reco
 ## Comandi principali
 
 Il comando unificato è un wrapper shell che attiva il virtualenv dedicato ed esegue la
-pipeline. Due modalità:
+pipeline. Negli esempi più sotto `soundscape` sta per il percorso completo del
+wrapper. Due modalità:
 
 ```bash
 # Analisi di singolo file (o cartella, ogni file produce un PDF separato)
@@ -74,23 +75,21 @@ bash ~/.claude/skills/soundscape-audio-analysis/bin/soundscape version
 ```
 
 Dove `<path>` può essere:
-- un singolo file audio (WAV, MP3, FLAC, AIFF, OGG)
+- un singolo file audio (WAV, MP3, FLAC, AIFF, OGG, M4A)
 - una cartella contenente più file audio
 
 Flag principali:
 
 - `--semantic/--no-semantic`  classificazione semantica PANNs CNN14 (default attivo; backend YAMNet legacy via `--semantic-backend yamnet`)
-- `--birdnet`                 riconoscimento avifauna con BirdNET (opzionale, richiede birdnetlib)
 - `--ecoacoustic=basic|extended`  indici ecoacustici (default basic: ACI, NDSI, H, BI)
-- `--compare=all|<profile_id>|none`  confronto con profili GRM (default all)
-- `--report=pdf|md|json|all`   formato output (default pdf+json)
+- `--compare=all|<profile_id>|none`  confronto sperimentale con profili GRM (default none)
+- `--report=pdf|json|all`      formato output (default pdf, il summary JSON esce sempre; la lettura compositiva esce col PDF)
 - `--output=<dir>`              cartella di output (default: dir del file audio)
 - `--multichannel=auto|split|downmix-only`  gestione file multicanale (default auto)
 - `--agent/--no-agent`          invocazione agente compositivo (default attivo)
-- `--speech`                    trascrizione dialoghi via faster-whisper + Silero VAD (opt-in, v0.5.0). La traduzione italiana va al cloud (`claude -p`) ed è spenta di default dal 29/11/2026; si accende per una singola esecuzione con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`. L'agente attivo di default riceve ancora il testo trascritto, per tenerlo in locale `--no-agent`
+- `--speech/--no-speech`        trascrizione dialoghi via faster-whisper + Silero VAD. Senza opzione parte da sola quando Speech è in testa in almeno l'80% delle finestre di PANNs. La traduzione italiana va al cloud (`claude -p`) ed è spenta di default dal 29/11/2026; si accende per una singola esecuzione con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`. L'agente attivo di default riceve ancora il testo trascritto, per tenerlo in locale `--no-agent`
 - `--clap-vocab=<file.json>`    vocabolario CLAP dell'utente, ripetibile (v0.20.0): blocchi additivi in `clap.custom_vocabularies` del summary, stessi embedding audio del vocabolario nativo
 - `--no-graphics`               salta tutti i grafici PNG, solo con `--report json` (v0.20.0)
-- `--lang=it|en`                lingua output (default it)
 
 ### Batch su corpus (via canonica, v0.20.0)
 
@@ -151,7 +150,7 @@ markdown esterna nel PDF esistente.
    - Indici ecoacustici
    - Classificazione semantica con pre-check LUFS (se il file è sotto -45 LUFS, applica gain in memoria per evitare il fallimento tipo Villa Ficana 97% Silence)
    - Analisi multicanale se il file ha più di un canale
-   - Confronto con profili GRM
+   - Confronto con profili GRM, solo con `--compare`
    - Generazione grafici (spettrogramma, waveform, timeline, radar)
    - Invocazione dell'agente `soundscape-composer-analyst` per la lettura critica
    - Generazione PDF ReportLab stile ABTEC40
@@ -174,7 +173,7 @@ markdown esterna nel PDF esistente.
 - librosa, soundfile, numpy, scipy, matplotlib
 
 Tutte gestite dentro il virtualenv della skill. Il primo uso dei classificatori
-scarica i checkpoint nelle cache locali (PANNs ~330 MB, CLAP ~2.2 GB, YAMNet
+scarica i checkpoint nelle cache locali (PANNs ~330 MB, CLAP ~2,35 GB, YAMNet
 legacy ~40 MB in `~/.cache/tfhub_modules/`).
 
 ## Lezioni critiche applicate
@@ -184,6 +183,11 @@ legacy ~40 MB in `~/.cache/tfhub_modules/`).
 2. **Pre-check LUFS prima di YAMNet**. Se il file è sotto -45 LUFS, applica normalizzazione
    temporanea in memoria per evitare che il modello restituisca "Silence" al 97% (fallimento
    documentato sul file Villa Ficana da 67 minuti a -60 LUFS).
+
+## Firma dei report
+
+I PDF portano in copertina e nei metadati la prima riga di `author.txt`, nella cartella
+della skill (fuori dal repository). Senza il file escono senza autore.
 
 ## Riferimenti
 
@@ -198,7 +202,7 @@ legacy ~40 MB in `~/.cache/tfhub_modules/`).
 ## Integrazione con la PWA Annotation Atelier
 
 La PWA companion `Soundscape Annotation Atelier`
-(https://soundscape-annotation-atelier.vercel.app/, repo
+(https://atelier.francescomariano.art/, repo
 github.com/francmo/soundscape-annotation-atelier) permette di costruire
 annotazioni first-hand sopra un audio caricato localmente, usando lo stesso
 vocabolario controllato canonico (Schaeffer, Smalley, Schafer, Krause,
@@ -226,6 +230,8 @@ Workflow tipico:
 
 Al termine della pipeline tecnica, il CLI invoca automaticamente l'agente
 `soundscape-composer-analyst` (definito in `~/.claude/agents/soundscape-composer-analyst.md`)
-passandogli il summary JSON completo. L'agente produce una lettura compositiva in italiano
-(osservazioni critiche, oggetti sonori Schaefferiani, potenziale drammaturgico, criticità
-tecniche, gesti suggeriti) che viene integrata come sezione dedicata del PDF finale.
+passandogli un payload ridotto, col nome del file mascherato, e la descrizione segmentata.
+Senza la definizione dell'agente parte il solo prompt di `templates/agent_prompt.md`, che
+contiene già le istruzioni. La lettura, in italiano (lettura drammaturgica, scene sonore,
+forma e processi, binomi concettuali, parentele stilistiche, criticità tecniche, suggerimenti
+compositivi), diventa una sezione del PDF finale.

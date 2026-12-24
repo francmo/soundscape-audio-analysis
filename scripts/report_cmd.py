@@ -272,13 +272,11 @@ def _run_or_reuse_analyze(
                 audio_path=audio,
                 output_dir=output_dir,
                 do_semantic=True,
-                do_birdnet=False,
                 ecoacoustic_mode="basic",
                 do_agent=False,  # agente invocato una sola volta sul corpus
                 multichannel_mode="auto",
                 report_format="json",  # niente PDF per singolo file
                 compare_mode="none",
-                lang="it",
                 semantic_backend=None,
                 do_clap=True,
                 narrative_mode="full",

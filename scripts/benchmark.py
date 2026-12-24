@@ -503,6 +503,11 @@ def format_report(
 # Lettura dell'output agente da PDF (o fallback da file testo)
 # --------------------------------------------------------------------------- #
 
+# Numero di pagina e nome del toolkit, su una riga o su due secondo la versione
+# di pypdf.
+_PIE_DI_PAGINA = re.compile(r"\d{0,3}\s*(Soundscape Audio Analysis)?")
+
+
 class LetturaAssente(ValueError):
     """Il file indicato porta un segnaposto al posto della lettura (v0.22.1)."""
 
@@ -559,7 +564,7 @@ def _testo_della_lettura(pdf_or_txt_path: Path) -> str:
     dopo = next((i for i in range(prima + 1, len(pagine))
                  if INTESTAZIONI["partitura_grafica"] in pagine[i]), len(pagine))
     righe = [r for p in pagine[prima:dopo] for r in p
-             if r != titolo and r != "Soundscape Audio Analysis" and not r.strip().isdigit()]
+             if r != titolo and not _PIE_DI_PAGINA.fullmatch(r.strip())]
     testo = "\n".join(righe)
     # Report di versioni senza la partitura grafica, fino al colofone.
     return testo.split("Documento prodotto dalla skill", 1)[0]

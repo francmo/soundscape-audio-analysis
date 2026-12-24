@@ -23,7 +23,7 @@ class _FakeRun:
         self.calls: list[dict] = []
 
     def __call__(self, cmd, input=None, capture_output=True, text=True,
-                 timeout=None, encoding=None):
+                 timeout=None, encoding=None, cwd=None):
         self.calls.append({"cmd": list(cmd), "timeout": timeout})
         if len(self.calls) == 1:
             raise subprocess.TimeoutExpired(cmd, timeout)
@@ -68,7 +68,7 @@ def test_synth_no_fallback_model_keeps_requested(monkeypatch):
 
 def test_synth_all_timeouts_reports_resynth_hint(monkeypatch):
     def _always_timeout(cmd, input=None, capture_output=True, text=True,
-                        timeout=None, encoding=None):
+                        timeout=None, encoding=None, cwd=None):
         raise subprocess.TimeoutExpired(cmd, timeout)
 
     monkeypatch.setattr(rs.subprocess, "run", _always_timeout)

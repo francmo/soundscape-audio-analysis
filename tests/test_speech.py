@@ -96,7 +96,7 @@ def test_translation_chunking_above_threshold(monkeypatch):
     calls: list[str] = []
 
     def fake_run(cmd, input=None, capture_output=None, text=None,
-                  encoding=None, timeout=None):
+                  encoding=None, timeout=None, cwd=None):
         calls.append(input)
 
         class _R:

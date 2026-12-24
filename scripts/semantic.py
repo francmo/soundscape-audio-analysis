@@ -25,6 +25,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 from . import config
 from .device import resolve_device, log_device, suppress_stdout
 from .technical import compute_lufs
+from .utils import scarica_file
 
 
 @dataclass
@@ -86,18 +87,33 @@ PANNS_LABELS_URL = (
 )
 
 
-def _ensure_panns_checkpoint() -> None:
-    """Scarica checkpoint e labels CSV se assenti. Usa urllib (no wget).
+# Sotto questa dimensione `panns_inference` riscarica il checkpoint con wget.
+PANNS_CHECKPOINT_MIN_BYTE = 300_000_000
+PANNS_N_CLASSI = 527
 
-    Evita il bug del package `panns_inference` che invoca wget, assente su macOS.
+
+def _etichette_panns_complete() -> bool:
+    try:
+        with open(PANNS_LABELS_FILE, encoding="utf-8") as f:
+            return sum(1 for r in csv.reader(f) if r) == PANNS_N_CLASSI + 1
+    except (OSError, ValueError):
+        return False
+
+
+def _ensure_panns_checkpoint() -> None:
+    """Scarica checkpoint ed etichette se mancano o sono incompleti.
+
+    Va chiamata PRIMA di importare `panns_inference` (v0.22.1). Il pacchetto
+    legge il CSV delle etichette già all'importazione e, se manca, lo chiede a
+    `wget`, assente su macOS. Un `wget` fallito lascia un CSV vuoto, e uno
+    scaricamento interrotto un checkpoint troncato, quindi si guarda il
+    contenuto e la sola presenza non basta.
     """
-    import urllib.request
-    PANNS_CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
-    if not PANNS_LABELS_FILE.exists():
-        urllib.request.urlretrieve(PANNS_LABELS_URL, str(PANNS_LABELS_FILE))
-    if not PANNS_CHECKPOINT_FILE.exists():
-        urllib.request.urlretrieve(config.PANNS_CHECKPOINT_URL,
-                                    str(PANNS_CHECKPOINT_FILE))
+    if not _etichette_panns_complete():
+        scarica_file(PANNS_LABELS_URL, PANNS_LABELS_FILE)
+    if (not PANNS_CHECKPOINT_FILE.exists()
+            or PANNS_CHECKPOINT_FILE.stat().st_size < PANNS_CHECKPOINT_MIN_BYTE):
+        scarica_file(config.PANNS_CHECKPOINT_URL, PANNS_CHECKPOINT_FILE)
 
 
 class PANNsClassifier(Classifier):
@@ -134,8 +150,8 @@ class PANNsClassifier(Classifier):
             return
         # Lazy import per non pagare ~1 GB di torch al boot del CLI.
         import torch
-        from panns_inference import AudioTagging, labels
         _ensure_panns_checkpoint()
+        from panns_inference import AudioTagging, labels
 
         # panns_inference 0.1.1 accetta solo 'cuda' nel suo costruttore: qualsiasi
         # altro valore viene silenziosamente mappato a 'cpu' con una print su

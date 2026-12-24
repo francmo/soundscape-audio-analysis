@@ -1,4 +1,5 @@
 """Utility generiche."""
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -55,3 +56,20 @@ def run_cmd(cmd: list[str], timeout: int | None = None, input_text: str | None =
 def ensure_dir(path: Path) -> Path:
     Path(path).mkdir(parents=True, exist_ok=True)
     return Path(path)
+
+
+def scarica_file(url: str, destinazione: Path) -> None:
+    """Scarica `url` in `destinazione` con urllib (v0.22.1).
+
+    Il file prende il suo nome solo a scaricamento finito, così
+    un'interruzione non lascia un modello troncato che le analisi successive
+    prenderebbero per buono.
+    """
+    import urllib.request
+    destinazione.parent.mkdir(parents=True, exist_ok=True)
+    parziale = destinazione.with_name(f"{destinazione.name}.{os.getpid()}.part")
+    try:
+        urllib.request.urlretrieve(url, str(parziale))
+        parziale.replace(destinazione)
+    finally:
+        parziale.unlink(missing_ok=True)

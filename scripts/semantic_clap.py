@@ -24,6 +24,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 from . import config
 from .device import resolve_device, log_device
 from .serialization import load as load_json
+from .utils import scarica_file
 
 
 CLAP_CHECKPOINT_DIR = Path.home() / ".cache" / "clap"
@@ -62,12 +63,9 @@ class ClapResult:
 
 
 def _ensure_checkpoint() -> Path:
-    """Scarica il checkpoint CLAP la prima volta (~400 MB)."""
-    import urllib.request
-    CLAP_CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+    """Scarica il checkpoint CLAP la prima volta (2,35 GB)."""
     if not CLAP_CHECKPOINT_FILE.exists():
-        url = config.CLAP_CHECKPOINT_URL
-        urllib.request.urlretrieve(url, str(CLAP_CHECKPOINT_FILE))
+        scarica_file(config.CLAP_CHECKPOINT_URL, CLAP_CHECKPOINT_FILE)
     return CLAP_CHECKPOINT_FILE
 
 

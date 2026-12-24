@@ -19,12 +19,17 @@ tensorflow>=2.16,<2.20
 tensorflow-hub>=0.16
 
 # PANNs classifier (v0.2.0)
-torch>=2.2
+# torch 2.16 rifiuta il checkpoint di PANNs, salvato nel formato precedente a
+# PyTorch 1.6 (`weights_only=True` chiede ora il formato zip). Fino alla 2.15
+# lo carica.
+torch>=2.2,<2.16
 torchaudio>=2.2
 panns_inference>=0.1.1
 
 # CLAP auto-tagging (v0.2.1)
+# laion_clap importa torchvision senza dichiararlo fra le sue dipendenze.
 laion_clap>=1.1.6
+torchvision>=0.17
 transformers>=4.40
 
 # Speech transcription (v0.5.0)
@@ -33,8 +38,9 @@ faster-whisper>=1.0,<2
 silero-vad>=5.0,<6
 
 
-# PDF
+# PDF, e il Markdown della lettura e della sintesi
 reportlab>=4.0,<4.4
+mistune>=3.0,<4
 
 # CLI
 click>=8.1,<8.3

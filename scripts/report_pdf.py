@@ -4,6 +4,7 @@ Prende in input il summary dict completo + percorso output + profile match
 + testo dell'agente (opzionale) e costruisce il PDF multi-sezione.
 """
 import math
+import re
 from pathlib import Path
 from datetime import date
 from typing import Any
@@ -1476,24 +1477,12 @@ def _build_composer_section(agent_text: str, styles) -> list:
             styles["body_it"],
         ))
         return story
-    # Agente restituisce markdown. Per semplicità lo spezziamo in paragrafi
-    # e i titoli ## diventano h3.
-    text = sanitize_italiano(agent_text)
-    for block in text.split("\n\n"):
-        block = block.strip()
-        if not block:
-            continue
-        if block.startswith("## "):
-            story.append(Paragraph(_esc(block[3:].strip()), styles["h3"]))
-        elif block.startswith("# "):
-            story.append(Paragraph(_esc(block[2:].strip()), styles["h2"]))
-        else:
-            # Conversione light di **bold** e *italic* in tag ReportLab.
-            # L'escape XML precede la conversione, così i marker diventano
-            # markup intenzionale mentre '&' e '<' del testo restano sicuri.
-            para = _esc(block).replace("**", "<b>", 1).replace("**", "</b>", 1)
-            para = para.replace("*", "<i>", 1).replace("*", "</i>", 1)
-            story.append(Paragraph(para, styles["body"]))
+    # v0.22.1: lo stesso renderer del report di corpus. Quello a paragrafi
+    # fondeva gli elenchi in una riga sola, lasciava gli apici inversi e
+    # metteva in grassetto la sola prima occorrenza. I titoli scendono di un
+    # livello, perché la sezione ha già il suo.
+    testo = re.sub(r"(?m)^(#{1,2}) ", r"#\1 ", sanitize_italiano(agent_text))
+    story.extend(_markdown_to_story(testo, styles))
     return story
 
 

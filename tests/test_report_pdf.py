@@ -269,3 +269,23 @@ def test_build_pdf_with_xml_specials_in_filename(tmp_path):
     out = tmp_path / "amp_report.pdf"
     build_report(summary, out, rank_grm=[], agent_text=None, plot_paths=plots)
     assert out.exists()
+
+
+def test_la_lettura_compositiva_esce_impaginata():
+    """v0.22.1. Con la lettura di nuovo nel PDF si vedevano gli apici inversi,
+    gli elenchi fusi in una riga e un solo grassetto per paragrafo."""
+    from scripts.report_pdf import _build_composer_section
+    styles = report_styles.build_styles(report_styles.register_fonts())
+    lettura = (
+        "## Scene sonore\n\n"
+        "**Il richiamo** (00:00 - 00:15)\nÈ il `signal` di **apertura** & altro.\n\n"
+        "## Binomi concettuali\n\n- richiamo - passaggio\n- *dettaglio* - massa\n"
+    )
+    pezzi = _build_composer_section(lettura, styles)
+    testi = [p.text for p in pezzi]
+    assert [p.text for p in pezzi if p.style.name == styles["h3"].name] == [
+        "Scene sonore", "Binomi concettuali"]
+    assert not any("`" in t or "*" in t for t in testi)
+    assert any("<b>Il richiamo</b>" in t and "<b>apertura</b>" in t and "&amp;" in t
+               for t in testi)
+    assert testi[-2:] == ["• richiamo - passaggio", "• <i>dettaglio</i> - massa"]

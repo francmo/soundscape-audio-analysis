@@ -21,6 +21,9 @@ import unicodedata
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
+from .locale_it import INTESTAZIONI, MESSAGGI_SISTEMA
+from .utils import safe_filename
+
 
 # --------------------------------------------------------------------------- #
 # Parsing del gold
@@ -500,8 +503,41 @@ def format_report(
 # Lettura dell'output agente da PDF (o fallback da file testo)
 # --------------------------------------------------------------------------- #
 
+class LetturaAssente(ValueError):
+    """Il file indicato porta un segnaposto al posto della lettura (v0.22.1)."""
+
+
+def trova_lettura(audio_path: Path) -> Path | None:
+    """Il file di lettura più recente accanto all'audio (v0.22.1).
+
+    `agent` scrive `<base>_agent.md` e `analyze` `<base>_report.pdf`, con gli
+    spazi del nome diventati trattini bassi. Fino alla 0.22.0 si cercava
+    `_agent_reading.md`, che nessun comando scrive."""
+    basi = dict.fromkeys((safe_filename(audio_path.stem), audio_path.stem))
+    candidati = [audio_path.with_name(b + coda) for b in basi
+                 for coda in ("_agent.md", "_agent_reading.md", "_report.pdf")]
+    presenti = [c for c in candidati if c.exists()]
+    return max(presenti, key=lambda c: c.stat().st_mtime) if presenti else None
+
+
 def extract_agent_reading(pdf_or_txt_path: Path) -> str:
-    if pdf_or_txt_path.suffix.lower() == ".md" or pdf_or_txt_path.suffix.lower() == ".txt":
+    """Testo della lettura da un PDF, da un Markdown o da un testo.
+
+    Alza `LetturaAssente` quando al suo posto c'è il messaggio di una lettura
+    mancata (v0.22.1, revisione di Astra sulla vetrina, rilievo A05).
+    """
+    testo = _testo_della_lettura(pdf_or_txt_path)
+    inizio = " ".join(testo.split())[:300]
+    if not inizio or any(MESSAGGI_SISTEMA[k][:60] in inizio for k in (
+            "lettura_non_disponibile", "lettura_non_generata", "claude_cli_mancante")):
+        raise LetturaAssente(
+            f"{pdf_or_txt_path} non contiene una lettura compositiva. Lancia "
+            f"`soundscape agent <summary.json>` o passa un testo con --agent-source.")
+    return testo
+
+
+def _testo_della_lettura(pdf_or_txt_path: Path) -> str:
+    if pdf_or_txt_path.suffix.lower() in (".md", ".txt"):
         return pdf_or_txt_path.read_text(encoding="utf-8")
     if pdf_or_txt_path.suffix.lower() != ".pdf":
         raise ValueError(f"Formato non supportato: {pdf_or_txt_path.suffix}")
@@ -512,15 +548,21 @@ def extract_agent_reading(pdf_or_txt_path: Path) -> str:
             "pypdf non installato. Installa con `pip install pypdf`."
         ) from e
     reader = PdfReader(str(pdf_or_txt_path))
-    pages = [page.extract_text() for page in reader.pages]
-    full = "\n".join(pages)
-    start = full.find("Lettura compositiva")
-    end = full.find("Documento prodotto dalla skill", start if start >= 0 else 0)
-    if start >= 0 and end > start:
-        return full[start:end]
-    if start >= 0:
-        return full[start:]
-    return full
+    pagine = [page.extract_text().splitlines() for page in reader.pages]
+    # La sezione comincia col suo titolo e finisce dove comincia la successiva,
+    # tutte e due a pagina nuova. Fino alla 0.22.0 il testo arrivava al
+    # colofone, con dentro le tabelle tecniche.
+    titolo = INTESTAZIONI["lettura_compositiva"]
+    prima = next((i for i, r in enumerate(pagine) if titolo in r), None)
+    if prima is None:
+        return "\n".join("\n".join(r) for r in pagine)
+    dopo = next((i for i in range(prima + 1, len(pagine))
+                 if INTESTAZIONI["partitura_grafica"] in pagine[i]), len(pagine))
+    righe = [r for p in pagine[prima:dopo] for r in p
+             if r != titolo and r != "Soundscape Audio Analysis" and not r.strip().isdigit()]
+    testo = "\n".join(righe)
+    # Report di versioni senza la partitura grafica, fino al colofone.
+    return testo.split("Documento prodotto dalla skill", 1)[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -537,17 +579,13 @@ def run_benchmark(
 ) -> tuple[str, BenchmarkResult]:
     """Esegue il confronto e restituisce (markdown_report, BenchmarkResult).
 
-    `agent_source`: percorso a PDF report esistente, agent_reading.md, o summary
-    JSON. Se None, cerca file accanto all'audio con pattern <stem>_report.pdf.
+    `agent_source`: percorso al PDF del report o a un testo (.md, .txt). Se
+    None vale `trova_lettura`.
     `method`: 'lexical' (default), 'embedding' o 'hybrid' (vedi compare()).
     """
     golden = parse_golden(gold_path)
     if agent_source is None:
-        candidates = [
-            audio_path.with_name(audio_path.stem + "_report.pdf"),
-            audio_path.with_name(audio_path.stem + "_agent_reading.md"),
-        ]
-        agent_source = next((c for c in candidates if c.exists()), None)
+        agent_source = trova_lettura(audio_path)
         if agent_source is None:
             raise FileNotFoundError(
                 f"Nessun output agente trovato accanto a {audio_path}. "

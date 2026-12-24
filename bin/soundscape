@@ -4,12 +4,12 @@ set -e
 SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 if [ ! -f "$SKILL_DIR/venv/bin/activate" ]; then
   echo "Virtualenv non trovato in $SKILL_DIR/venv" >&2
-  echo "Per ricrearla: cd $SKILL_DIR && python3.12 -m venv venv && source venv/bin/activate && pip install -r requirements.txt" >&2
+  echo "Per ricrearla: cd $SKILL_DIR && python3.12 -m venv venv && source venv/bin/activate && pip install -r requirements.txt -c constraints.txt" >&2
   exit 1
 fi
 source "$SKILL_DIR/venv/bin/activate"
-# v0.20.0 (lezione 6 addendum heritage): il cd sotto rompeva i path relativi
-# alla cwd dell'utente; il CLI li risolve contro questa variabile.
+# Il cd sotto serve a trovare il pacchetto `scripts`. Il CLI torna poi in questa
+# cartella, da cui valgono i percorsi relativi (v0.20.0, v0.22.1).
 export SOUNDSCAPE_CALLER_CWD="$(pwd)"
 cd "$SKILL_DIR"
 export PYTORCH_ENABLE_MPS_FALLBACK=1

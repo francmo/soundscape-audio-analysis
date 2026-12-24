@@ -54,6 +54,23 @@ def _load_summary_safe(summary_path: Path) -> dict | None:
         return None
 
 
+class MascheramentoNonRiuscito(RuntimeError):
+    """La copia mascherata non si è potuta scrivere (v0.22.1)."""
+
+
+def _senza_diagnostica(nodo: Any) -> Any:
+    """Toglie dai `fallback_reason` la parte fra parentesi, che riporta le
+    righe di FFmpeg e con esse il percorso del file (v0.22.1)."""
+    if isinstance(nodo, dict):
+        return {k: (v.split(" (", 1)[0]
+                    if k.endswith("fallback_reason") and isinstance(v, str)
+                    else _senza_diagnostica(v))
+                for k, v in nodo.items()}
+    if isinstance(nodo, list):
+        return [_senza_diagnostica(v) for v in nodo]
+    return nodo
+
+
 def _sanitize_summary_for_agent(summary_path: Path) -> Path:
     """v0.12.5: crea una copia sanificata del summary per l'invocazione agent.
 
@@ -66,18 +83,15 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
     una cartella temporanea tutta sua (v0.22.1), da rimuovere a cura del
     chiamante.
 
-    Se la sanificazione fallisce, ritorna il path originale (comportamento
-    di degradazione: meglio correre il rischio di leakage che bloccare la
-    lettura compositiva).
+    Se la copia non si può scrivere alza `MascheramentoNonRiuscito` (v0.22.1,
+    revisione di Astra sulla vetrina, rilievo C02). Fino alla 0.22.0 partiva
+    l'originale, col nome del file dentro.
     """
     try:
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    except Exception as e:  # noqa: BLE001 — degrada al path originale
-        print(
-            f"[agent_bridge] sanitize fallito, uso path originale: {e}",
-            file=sys.stderr, flush=True,
-        )
-        return summary_path
+        summary = _senza_diagnostica(
+            json.loads(summary_path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as e:
+        raise MascheramentoNonRiuscito(f"payload illeggibile ({e})") from e
 
     meta = summary.get("metadata") or {}
     if isinstance(meta, dict):
@@ -103,15 +117,10 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
         cartella = Path(tempfile.mkdtemp(prefix="soundscape_agent_"))
         copia = cartella / "payload.json"
         copia.write_text(dumps(summary), encoding="utf-8")
-    except Exception as e:  # noqa: BLE001
+    except (OSError, ValueError, TypeError) as e:
         if cartella is not None:
             shutil.rmtree(cartella, ignore_errors=True)
-        print(
-            f"[agent_bridge] scrittura payload sanificato fallita, uso path "
-            f"originale: {e}",
-            file=sys.stderr, flush=True,
-        )
-        return summary_path
+        raise MascheramentoNonRiuscito(f"copia non scritta ({e})") from e
 
     return copia
 
@@ -208,8 +217,24 @@ def invoke_composer_analyst(summary_path: Path,
         }
 
     # v0.12.5: payload sanificato per evitare filename/path leakage.
-    sanitized_path = _sanitize_summary_for_agent(summary_path)
-    sanitized_is_temp = sanitized_path != summary_path
+    try:
+        sanitized_path = _sanitize_summary_for_agent(summary_path)
+    except MascheramentoNonRiuscito as e:
+        print(f"[agent_bridge] lettura compositiva saltata: {e}",
+              file=sys.stderr, flush=True)
+        return {
+            "text": (
+                f"{MESSAGGI_SISTEMA['lettura_non_generata']} La copia del "
+                "payload col nome del file mascherato non si è potuta "
+                "scrivere, e l'originale resta sul computer."
+            ),
+            "fallback_used": True,
+            "error": f"mascheramento non riuscito: {e}",
+            "prompt_size_bytes": 0,
+            "attempts": 0,
+            "last_returncode": None,
+            "last_stderr_excerpt": "",
+        }
 
     try:
         prompt = _build_prompt(sanitized_path, narrative_md=narrative_md)
@@ -229,6 +254,7 @@ def invoke_composer_analyst(summary_path: Path,
         def _chiama() -> subprocess.CompletedProcess:
             return subprocess.run(
                 _comando_claude(prompt, sanitized_path.parent, con_definizione),
+                cwd=config.SKILL_ROOT,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
@@ -319,7 +345,7 @@ def invoke_composer_analyst(summary_path: Path,
 
         return {
             "text": (
-                "La lettura compositiva automatica non è stata generata. "
+                f"{MESSAGGI_SISTEMA['lettura_non_generata']} "
                 f"Errore: {last_error}. "
                 f"Tentativi: {attempts}. Stderr: {last_stderr[:200]}. "
                 "Puoi invocare manualmente l'agente con: "
@@ -334,5 +360,4 @@ def invoke_composer_analyst(summary_path: Path,
         }
     finally:
         # v0.12.5: pulizia payload temporaneo sanificato.
-        if sanitized_is_temp:
-            shutil.rmtree(sanitized_path.parent, ignore_errors=True)
+        shutil.rmtree(sanitized_path.parent, ignore_errors=True)

@@ -32,21 +32,29 @@ def _iter_audio_paths(path: Path):
                 yield p
 
 
+def _sottocartelle_con_audio(path: Path) -> list[str]:
+    """Sottocartelle dirette con file audio, che `analyze` lascia fuori (v0.22.1)."""
+    if not path.is_dir():
+        return []
+    return [d.name for d in sorted(path.iterdir())
+            if d.is_dir() and not d.name.startswith(".")
+            and next(_iter_audio_paths(d), None) is not None]
+
+
 def _resolve_user_path(p: Path | str | None) -> Path | None:
     """Risolve un path utente relativo contro la cwd del chiamante (v0.20.0,
     lezione 6 addendum heritage).
 
     Il wrapper `bin/soundscape` fa `cd` nella cartella della skill prima di
-    invocare il CLI, quindi un path relativo alla directory di lavoro
-    dell'utente non esiste piu'. Il wrapper esporta SOUNDSCAPE_CALLER_CWD;
-    se il path relativo non esiste qui ma esiste sotto quella cwd, si
-    risolve la'. I path assoluti e quelli gia' validi restano intatti (cosi'
-    gli usi storici relativi alla cartella della skill non cambiano).
+    invocare il CLI ed esporta SOUNDSCAPE_CALLER_CWD. Dalla v0.22.1 `main`
+    torna in quella cartella prima di leggere gli argomenti. Qui il path di un
+    file che esiste diventa assoluto, come nella 0.22.0, perché finisce in
+    `metadata.path` e la cache di `report` lo confronta anche da altre cartelle.
     """
     if p is None:
         return None
     p = Path(p)
-    if p.is_absolute() or p.exists():
+    if p.is_absolute():
         return p
     caller = os.environ.get("SOUNDSCAPE_CALLER_CWD", "")
     if caller:
@@ -475,6 +483,7 @@ def _analyze_single(
 
     # Agente compositivo (v0.2.2: payload ridotto + narrativa markdown)
     agent_text = ""
+    errore_lettura = None
     if do_agent and report_format in ("pdf", "all"):
         from . import agent_payload
         click.echo(f"Invocazione agente compositivo soundscape-composer-analyst")
@@ -486,7 +495,8 @@ def _analyze_single(
         )
         agent_text = ag.get("text", "")
         if ag.get("fallback_used"):
-            click.echo(f"  (agente non invocato: {ag.get('error') or 'claude non disponibile'})")
+            errore_lettura = ag.get("error") or "claude non disponibile"
+            click.echo(f"  (agente non invocato: {errore_lettura})")
         summary["agent"] = ag
 
     # PDF
@@ -527,6 +537,7 @@ def _analyze_single(
         "transcript_txt": str(transcript_txt) if transcript_txt else None,
         "transcript_it_txt": str(transcript_it_txt) if transcript_it_txt else None,
         "speech_suggestion_pct": speech_suggestion_pct,
+        "reading_error": errore_lettura,
         "graphics": {k: str(v) for k, v in plot_paths.items()},
     }
 
@@ -646,6 +657,16 @@ def analyze_cmd(path, semantic, semantic_backend, ecoacoustic_mode,
     if not files:
         click.echo(click.style("Nessun file audio valido trovato.", fg="red"))
         sys.exit(1)
+    # v0.22.1 (revisione di Astra sulla vetrina, rilievo A01). «walk.wav» e
+    # «walk.flac» scrivevano le stesse uscite, e il secondo cancellava il primo.
+    from .report_cmd import _ferma_su_collisioni
+    _ferma_su_collisioni(files)
+    fuori = _sottocartelle_con_audio(path)
+    if fuori:
+        click.echo(click.style(
+            "Restano fuori i file audio delle sottocartelle "
+            + ", ".join(fuori) + ". Per analizzarli lancia analyze su ciascuna.",
+            fg="yellow"), err=True)
 
     # v0.20.0 (P1 addendum heritage): vocabolari CLAP dell'utente.
     clap_vocab_paths = [_resolve_user_path(p) for p in clap_vocab_paths]
@@ -700,11 +721,21 @@ def analyze_cmd(path, semantic, semantic_backend, ecoacoustic_mode,
             traceback.print_exc()
             results.append({"audio": str(audio), "error": str(e)})
 
-    click.echo(click.style(f"\n=== Fine analisi: {len(results)} file processati ===",
-                            fg="cyan", bold=True))
+    falliti = [r for r in results if r.get("error")]
+    click.echo(click.style(
+        f"\n=== Fine analisi: {len(results) - len(falliti)} file riusciti, "
+        f"{len(falliti)} falliti ===", fg="cyan", bold=True))
     for r in results:
         if r.get("pdf"):
             click.echo(f"  {r['pdf']}")
+    for r in results:
+        if r.get("reading_error"):
+            click.echo(click.style(
+                f"  Senza lettura compositiva: {Path(r['audio']).name} "
+                f"({r['reading_error']})", fg="yellow"), err=True)
+    for r in falliti:
+        click.echo(click.style(
+            f"  FALLITO: {Path(r['audio']).name} ({r['error']})", fg="red"), err=True)
 
     # Suggerimento --speech (v0.5.0): stampato a fine pipeline in giallo su
     # stderr per visibilita' sopra il prompt, solo quando l'utente NON ha
@@ -718,6 +749,10 @@ def analyze_cmd(path, semantic, semantic_backend, ecoacoustic_mode,
                 f"{pct:.1f}% dei frame. Per trascrizione: rilancia con --speech",
                 fg="yellow"
             ), err=True)
+
+    # v0.22.1 (rilievo A02), un file fallito si vede anche dallo stato di uscita.
+    if falliti:
+        sys.exit(1)
 
 
 @cli.group("profile")
@@ -1171,7 +1206,8 @@ def agent_cmd(summary_path: Path, pdf: bool, output_dir: Path | None,
     "--agent-source",
     type=click.Path(exists=True, path_type=Path),
     default=None,
-    help="Path al PDF report o al file agent_reading.md. Se omesso, cercato accanto all'audio.",
+    help="PDF del report o testo della lettura (.md, .txt). Se omesso vale il più "
+         "recente fra <base>_agent.md e <base>_report.pdf accanto all'audio.",
 )
 @click.option(
     "--output",
@@ -1214,12 +1250,16 @@ def benchmark_cmd(audio: Path, gold_path: Path, agent_source: Path | None, outpu
     """
     from . import benchmark as bench
 
+    if agent_source is None:
+        agent_source = bench.trova_lettura(audio)
+        if agent_source is not None:
+            click.echo(f"Lettura: {agent_source}")
     try:
         report_md, result = bench.run_benchmark(
             audio, gold_path, agent_source,
             method=method, emb_threshold=threshold, emb_model=emb_model,
         )
-    except FileNotFoundError as e:
+    except (FileNotFoundError, bench.LetturaAssente) as e:
         click.echo(click.style(str(e), fg="red"), err=True)
         raise SystemExit(2)
 
@@ -1322,6 +1362,13 @@ def version_cmd():
 
 
 def main():
+    # v0.22.1 (revisione di Astra sulla vetrina, rilievo E04). Il wrapper entra
+    # nella cartella della skill per trovare il pacchetto `scripts`. Da qui si
+    # torna in quella di chi chiama, così ogni percorso relativo, uscite nuove
+    # e controlli di click compresi, vale da lì.
+    chiamante = os.environ.get("SOUNDSCAPE_CALLER_CWD", "")
+    if chiamante and os.path.isdir(chiamante):
+        os.chdir(chiamante)
     cli(prog_name="soundscape")
 
 

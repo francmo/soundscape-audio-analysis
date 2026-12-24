@@ -1474,7 +1474,7 @@ def _build_composer_section(agent_text: str, styles) -> list:
     story = []
     if not agent_text:
         story.append(Paragraph(
-            "La lettura compositiva dell'agente non è disponibile per questo file.",
+            MESSAGGI_SISTEMA["lettura_non_disponibile"],
             styles["body_it"],
         ))
         return story

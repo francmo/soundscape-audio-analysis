@@ -84,6 +84,7 @@ def invoke_corpus_synthesizer(
         try:
             result = subprocess.run(
                 cmd,
+                cwd=config.SKILL_ROOT,
                 input=prompt_text,
                 capture_output=True,
                 text=True,

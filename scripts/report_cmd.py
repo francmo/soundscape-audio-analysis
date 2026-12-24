@@ -211,7 +211,7 @@ def _require_confirm(n_files: int, total_duration_s: float, yes: bool) -> bool:
 
 
 def _ferma_su_collisioni(audio_paths: list[Path]) -> None:
-    """Ferma il report quando due file danno lo stesso nome di uscita.
+    """Ferma `report` e `analyze` quando due file danno lo stesso nome di uscita.
 
     v0.22.0 (revisione di Astra sulla 0.22.0, rilievo N12-b; passata di
     Argon, rilievo A08). Il confronto ignora maiuscole e minuscole, perché
@@ -224,7 +224,7 @@ def _ferma_su_collisioni(audio_paths: list[Path]) -> None:
     if collisioni:
         elenco = "; ".join(f"{', '.join(n)} -> {b}_summary.json" for b, n in collisioni.items())
         raise click.ClickException(
-            "File con lo stesso nome di uscita, da rinominare prima del report: " + elenco)
+            "File con lo stesso nome di uscita, da rinominare prima dell'analisi: " + elenco)
 
 
 def _run_or_reuse_analyze(

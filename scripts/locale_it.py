@@ -87,6 +87,12 @@ MESSAGGI_SISTEMA = {
     "ffprobe_mancante": (
         "ffprobe non trovato. Installa ffmpeg prima di procedere: brew install ffmpeg"
     ),
+    "lettura_non_disponibile": (
+        "La lettura compositiva dell'agente non è disponibile per questo file."
+    ),
+    "lettura_non_generata": (
+        "La lettura compositiva automatica non è stata generata."
+    ),
     "claude_cli_mancante": (
         "Il comando claude non è nel PATH. Il CLI della skill procederà senza "
         "invocare l'agente compositivo. Il PDF finale avrà un placeholder nella "

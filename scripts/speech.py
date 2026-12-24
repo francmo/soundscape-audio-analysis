@@ -269,6 +269,7 @@ def _translate_chunk(
     timeout_s = timeout_s or config.TRANSLATION_TIMEOUT_S
     result = subprocess.run(
         ["claude", "-p", "--model", model],
+        cwd=config.SKILL_ROOT,
         input=prompt,
         capture_output=True,
         text=True,

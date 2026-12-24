@@ -25,10 +25,27 @@ signature nel primo passo "Identificazione preliminare" (v0.5.3
 obbligatorio).
 """
 from __future__ import annotations
+import re
 from pathlib import Path
 
 from . import config
 from .serialization import dump as dump_json
+
+
+# Motivi del ripiego scritti da `technical`, senza le parti variabili.
+_MOTIVI_RIPIEGO = re.compile(
+    r"ffmpeg non disponibile|metadati non letti|numero di canali non letto"
+    r"|avvio di ffmpeg non riuscito|ffmpeg uscito con codice -?\d+"
+    r"|flusso troncato|nessun campione letto")
+
+
+def motivo_senza_percorsi(motivo: str | None) -> str | None:
+    """Il motivo noto da cui comincia il testo, senza le righe di FFmpeg, che
+    riportano il percorso del file (v0.22.1, rilievi C02, R13 e R14)."""
+    if not motivo:
+        return motivo
+    trovato = _MOTIVI_RIPIEGO.match(motivo)
+    return trovato.group(0) if trovato else "motivo tecnico nel summary"
 
 
 def _compute_inference_confidence(
@@ -254,7 +271,8 @@ def build_agent_payload(summary: dict, narrative_md: str) -> dict:
             "dc_offset_source": tech.get("dc_offset", {}).get("source"),
             # v0.22.0 (passata di Argon sulla 0.22.0, rilievo A04), motivi del
             # ripiego e dell'esito «non valutabile».
-            "clipping_fallback_reason": tech.get("clipping", {}).get("fallback_reason"),
+            "clipping_fallback_reason": motivo_senza_percorsi(
+                tech.get("clipping", {}).get("fallback_reason")),
             "clipping_not_evaluable_reason": tech.get("clipping", {}).get("not_evaluable_reason"),
             "dc_offset_not_evaluable_reason": tech.get("dc_offset", {}).get("not_evaluable_reason"),
             "sample_peak_native_dbfs": tech.get("levels", {}).get("sample_peak_native_dbfs"),

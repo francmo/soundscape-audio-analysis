@@ -1,7 +1,7 @@
 {
   "version": "0.22.1",
   "calc_revision": "0.22.0",
-  "generated_at": "2026-12-24T21:29:58",
+  "generated_at": "2026-12-24T21:52:06",
   "metadata": {
     "path": "examples/mountain-village.flac",
     "filename": "mountain-village.flac",
@@ -1934,16 +1934,16 @@
   },
   "comparison_grm": [],
   "timings": {
-    "load": 0.79,
-    "levels_lufs": 0.27,
+    "load": 1.65,
+    "levels_lufs": 0.39,
     "hum": 0.01,
-    "spectral": 0.13,
-    "ecoacoustic": 0.09,
-    "semantic": 1.56,
-    "clap": 5.7,
-    "multichannel": 0.29,
-    "plots": 1.31,
+    "spectral": 0.16,
+    "ecoacoustic": 0.14,
+    "semantic": 1.93,
+    "clap": 6.45,
+    "multichannel": 0.32,
+    "plots": 1.55,
     "structure": 0.09,
-    "narrative": 0.31
+    "narrative": 0.34
   }
 }

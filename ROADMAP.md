@@ -4,9 +4,10 @@ Documento unico per orientarsi: cosa fa la skill oggi, cosa e' pianificato,
 chi fa cosa. Aggiornato a ogni release.
 
 **Versione corrente**: 0.22.1 (24 dicembre 2026, DOI di versione 10.5281/zenodo.DA-ASSEGNARE), revisione del calcolo 0.22.0
-**Test suite**: suite leggera 601 passed + 1 skipped (34 deselezionati per nome, i test dei modelli PANNs e CLAP; le prove del report di corpus analizzano comunque le fixture coi modelli reali), suite intera 634 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
+**Test suite**: @@SUITE@@ Con la 0.22.0, suite leggera 601 passed + 1 skipped (34 deselezionati per nome, i test dei modelli PANNs e CLAP; le prove del report di corpus analizzano comunque le fixture coi modelli reali), suite intera 634 passed + 2 skipped, con `VILLA_FICANA_DIR` impostata
 **Branch**: `main`
-**Aggiornamento ROADMAP**: 16 dicembre 2026 (v0.22.0, punti rimandati della
+**Aggiornamento ROADMAP**: 24 dicembre 2026 (v0.22.1, versione corrente e suite;
+il resto è del 16 dicembre, v0.22.0, punti rimandati della
 v0.21.x, addendum del 16/12; per commit e release fa fede CHANGELOG.md, qui
 niente hash che invecchiano)
 

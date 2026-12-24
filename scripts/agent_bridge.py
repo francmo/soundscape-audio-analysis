@@ -5,8 +5,8 @@ Fallback pulito se `claude` non è nel PATH.
 
 v0.5.1: diagnostica arricchita su stderr per visibilita' dei failure mode
 (returncode, stderr completo, dimensione prompt, durata, n. tentativi).
-Il dict ritornato include anche prompt_size_bytes e last_returncode per
-ispezione successiva nel summary JSON.
+Il dict ritornato include anche prompt_size_bytes e last_returncode, che
+restano in memoria per il PDF (il summary JSON è già scritto).
 
 v0.12.5: sanificazione payload per l'agent (Patch 1 anti-filename/path
 leakage). Prima dell'invocazione una copia temporanea del summary viene
@@ -18,11 +18,12 @@ invariato ed e' ancora quello usato dal PDF e dalla catena di analisi.
 v0.22.1: l'agente si sceglie con `--agent <nome>`. Claude Code legge ora il
 valore di `--agents` come JSON o come file, e la lettura compositiva mancava
 da ogni PDF. La copia mascherata sta in una cartella temporanea tutta sua,
-aperta a Claude con `--add-dir`, perché coi permessi di serie `claude -p` non
-legge fuori dalla cartella di lavoro. Senza la definizione dell'agente parte
-il solo prompt, che contiene già le istruzioni.
+che è anche la cartella di lavoro di Claude, perché coi permessi di serie
+`claude -p` legge solo lì dentro. Senza la definizione dell'agente parte il
+solo prompt, che contiene già le istruzioni.
 """
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,7 @@ from typing import Any
 
 from . import config
 from . import contextual_hints
+from .agent_payload import motivo_senza_percorsi
 from .locale_it import MESSAGGI_SISTEMA
 
 
@@ -41,6 +43,17 @@ PROMPT_TEMPLATE_PATH = config.TEMPLATES_DIR / "agent_prompt.md"
 AGENT_PAYLOAD_MASK = "<mascherato per agent>"
 # Gli stessi strumenti della definizione dell'agente, sola lettura.
 AGENT_TOOLS = "Read,Grep,Glob"
+# Le sette sezioni chieste da `templates/agent_prompt.md`.
+SEZIONI_LETTURA = (
+    "Lettura drammaturgica", "Scene sonore", "Forma e processi",
+    "Binomi concettuali", "Parentele stilistiche", "Criticità tecniche",
+    "Suggerimenti compositivi",
+)
+# Rinvio del prompt al file dell'agente, tolto quando la definizione manca.
+RINVIO_ALLA_DEFINIZIONE = (
+    "Segui scrupolosamente le istruzioni in `~/.claude/agents/soundscape-composer-analyst.md`\n"
+    "che contengono il contratto di formato completo.\n"
+)
 
 
 def _load_summary_safe(summary_path: Path) -> dict | None:
@@ -59,11 +72,12 @@ class MascheramentoNonRiuscito(RuntimeError):
 
 
 def _senza_diagnostica(nodo: Any) -> Any:
-    """Toglie dai `fallback_reason` la parte fra parentesi, che riporta le
-    righe di FFmpeg e con esse il percorso del file (v0.22.1)."""
+    """Riduce i motivi tecnici a quelli noti, senza le righe di FFmpeg e i
+    testi delle eccezioni, che riportano il percorso del file (v0.22.1)."""
     if isinstance(nodo, dict):
-        return {k: (v.split(" (", 1)[0]
+        return {k: (motivo_senza_percorsi(v)
                     if k.endswith("fallback_reason") and isinstance(v, str)
+                    else "hints error" if k == "reason" and str(v).startswith("hints error")
                     else _senza_diagnostica(v))
                 for k, v in nodo.items()}
     if isinstance(nodo, list):
@@ -125,30 +139,32 @@ def _sanitize_summary_for_agent(summary_path: Path) -> Path:
     return copia
 
 
-def _comando_claude(prompt: str, cartella_payload: Path,
-                    con_definizione: bool = True) -> list[str]:
+def _comando_claude(prompt: str, con_definizione: bool = True) -> list[str]:
     """Riga di comando di `claude -p` per la lettura compositiva (v0.22.1).
 
     `con_definizione` sceglie l'agente per nome; senza, la sessione riceve il
-    solo prompt. In tutti e due i casi restano gli strumenti di lettura e
-    l'accesso alla cartella del payload.
+    solo prompt. In tutti e due i casi gli strumenti sono di sola lettura.
     """
-    comando = ["claude", "-p", prompt]
     if con_definizione:
-        comando += ["--agent", AGENT_NAME]
-    return comando + ["--tools", AGENT_TOOLS, "--add-dir", str(cartella_payload)]
+        return ["claude", "-p", prompt, "--agent", AGENT_NAME, "--tools", AGENT_TOOLS]
+    return ["claude", "-p", prompt.replace(RINVIO_ALLA_DEFINIZIONE, ""),
+            "--tools", AGENT_TOOLS]
 
 
 def _definizione_assente(returncode: int, stderr: str) -> bool:
     """True se Claude Code non trova la definizione dell'agente, che sta fuori
-    dal repository in `~/.claude/agents/`."""
-    return returncode != 0 and AGENT_NAME in stderr and "not found" in stderr
+    dal repository in `~/.claude/agents/`. Il messaggio della 2.1.358 è
+    «--agent '<nome>' not found. Available agents: ...»."""
+    return returncode != 0 and re.search(
+        rf"--agent\s+['\"]?{re.escape(AGENT_NAME)}['\"]?\s+not found", stderr) is not None
 
 
 def _e_una_lettura(testo: str) -> bool:
-    """Una lettura ha almeno un titolo markdown. Una riga di Claude Code o un
-    «non riesco a leggere il file» esce con codice 0 e finiva nel PDF."""
-    return any(riga.startswith("## ") for riga in testo.splitlines())
+    """Una lettura ha almeno tre delle sette sezioni chieste. Un «non riesco a
+    leggere il file» esce con codice 0 e finiva nel PDF, anche sotto un titolo."""
+    titoli = {riga.lstrip("#").strip(" *").casefold()
+              for riga in testo.splitlines() if riga.startswith("#")}
+    return sum(s.casefold() in titoli for s in SEZIONI_LETTURA) >= 3
 
 
 def _build_prompt(summary_path: Path, narrative_md: str | None = None) -> str:
@@ -253,8 +269,10 @@ def invoke_composer_analyst(summary_path: Path,
 
         def _chiama() -> subprocess.CompletedProcess:
             return subprocess.run(
-                _comando_claude(prompt, sanitized_path.parent, con_definizione),
-                cwd=config.SKILL_ROOT,
+                _comando_claude(prompt, con_definizione),
+                # Una cartella col solo payload mascherato. Da quella della
+                # skill si leggevano anche gli originali scritti lì dentro.
+                cwd=sanitized_path.parent,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
@@ -300,7 +318,7 @@ def invoke_composer_analyst(summary_path: Path,
                     }
                 # returncode 0 senza una lettura, oppure returncode != 0
                 if result.returncode == 0 and stdout_clean:
-                    last_error = "risposta senza i titoli della lettura"
+                    last_error = "risposta senza le sezioni della lettura"
                     last_stderr = last_stderr or stdout_clean
                 elif result.returncode == 0:
                     last_error = "output vuoto (returncode 0 ma stdout vuoto)"

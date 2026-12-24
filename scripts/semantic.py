@@ -87,17 +87,20 @@ PANNS_LABELS_URL = (
 )
 
 
-# Sotto questa dimensione `panns_inference` riscarica il checkpoint con wget.
-PANNS_CHECKPOINT_MIN_BYTE = 300_000_000
 PANNS_N_CLASSI = 527
 
 
 def _etichette_panns_complete() -> bool:
+    """True se il CSV ha l'intestazione, le 527 classi in ordine e i nomi."""
     try:
-        with open(PANNS_LABELS_FILE, encoding="utf-8") as f:
-            return sum(1 for r in csv.reader(f) if r) == PANNS_N_CLASSI + 1
-    except (OSError, ValueError):
+        with open(PANNS_LABELS_FILE, encoding="utf-8", newline="") as f:
+            righe = [r for r in csv.reader(f) if r]
+    except (OSError, ValueError, csv.Error):
         return False
+    return (len(righe) == PANNS_N_CLASSI + 1
+            and righe[0] == ["index", "mid", "display_name"]
+            and all(len(r) == 3 and r[0] == str(i) and r[1] and r[2]
+                    for i, r in enumerate(righe[1:])))
 
 
 def _ensure_panns_checkpoint() -> None:
@@ -111,9 +114,12 @@ def _ensure_panns_checkpoint() -> None:
     """
     if not _etichette_panns_complete():
         scarica_file(PANNS_LABELS_URL, PANNS_LABELS_FILE)
+        if not _etichette_panns_complete():
+            raise RuntimeError(f"Etichette di PANNs incomplete in {PANNS_LABELS_FILE}")
     if (not PANNS_CHECKPOINT_FILE.exists()
-            or PANNS_CHECKPOINT_FILE.stat().st_size < PANNS_CHECKPOINT_MIN_BYTE):
-        scarica_file(config.PANNS_CHECKPOINT_URL, PANNS_CHECKPOINT_FILE)
+            or PANNS_CHECKPOINT_FILE.stat().st_size != config.PANNS_CHECKPOINT_BYTE):
+        scarica_file(config.PANNS_CHECKPOINT_URL, PANNS_CHECKPOINT_FILE,
+                     config.PANNS_CHECKPOINT_BYTE)
 
 
 class PANNsClassifier(Classifier):

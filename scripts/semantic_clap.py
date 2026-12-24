@@ -63,9 +63,11 @@ class ClapResult:
 
 
 def _ensure_checkpoint() -> Path:
-    """Scarica il checkpoint CLAP la prima volta (2,35 GB)."""
-    if not CLAP_CHECKPOINT_FILE.exists():
-        scarica_file(config.CLAP_CHECKPOINT_URL, CLAP_CHECKPOINT_FILE)
+    """Scarica il checkpoint CLAP (2,35 GB) se manca o è incompleto."""
+    if (not CLAP_CHECKPOINT_FILE.exists()
+            or CLAP_CHECKPOINT_FILE.stat().st_size != config.CLAP_CHECKPOINT_BYTE):
+        scarica_file(config.CLAP_CHECKPOINT_URL, CLAP_CHECKPOINT_FILE,
+                     config.CLAP_CHECKPOINT_BYTE)
     return CLAP_CHECKPOINT_FILE
 
 
@@ -201,7 +203,7 @@ def load_user_vocabulary(path: Path) -> dict:
 
 
 # v0.20.0 (lezione 10 addendum heritage): impronta SHA-256 del checkpoint,
-# memoizzata su (path, size, mtime) perche' il file pesa ~400 MB e l'impronta
+# memoizzata su (path, size, mtime) perché il file pesa 2,35 GB e l'impronta
 # entra in ogni chiave di cache dei prompt e in ogni summary.
 _CHECKPOINT_FP_CACHE: dict[tuple, str] = {}
 

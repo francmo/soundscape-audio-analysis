@@ -36,9 +36,15 @@ def _sottocartelle_con_audio(path: Path) -> list[str]:
     """Sottocartelle dirette con file audio, che `analyze` lascia fuori (v0.22.1)."""
     if not path.is_dir():
         return []
-    return [d.name for d in sorted(path.iterdir())
-            if d.is_dir() and not d.name.startswith(".")
-            and next(_iter_audio_paths(d), None) is not None]
+    trovate = []
+    for d in sorted(path.iterdir()):
+        try:
+            if (d.is_dir() and not d.name.startswith(".")
+                    and next(_iter_audio_paths(d), None) is not None):
+                trovate.append(d.name)
+        except OSError:  # cartella che non si apre, fuori comunque dall'analisi
+            continue
+    return trovate
 
 
 def _resolve_user_path(p: Path | str | None) -> Path | None:
@@ -591,9 +597,11 @@ def cli():
                    "<=5min, flatness>=0.1 e top PANNs domestico, altrimenti "
                    "acousmatic.")
 @click.option("--speech/--no-speech", "speech", default=None,
-              help="Trascrizione dialoghi via faster-whisper + Silero VAD, con "
-                   "traduzione italiana via claude -p. Tri-stato (v0.13.0): "
-                   "omesso -> auto (attiva se Speech >= 80% dei frame PANNs); "
+              help="Trascrizione dialoghi via faster-whisper + Silero VAD. La "
+                   "traduzione italiana via claude -p resta spenta senza "
+                   "SOUNDSCAPE_TRADUZIONE_CLOUD=1. Tri-stato (v0.13.0): "
+                   "omesso -> auto (attiva se Speech >= 80% delle finestre del "
+                   "classificatore); "
                    "--speech -> forza attivazione; --no-speech -> forza disattivazione.")
 @click.option("--known-piece", "known_piece", type=str, default="",
               help="Attribuzione nota dell'opera nel formato 'Autore, Titolo, anno' "
@@ -654,6 +662,12 @@ def analyze_cmd(path, semantic, semantic_backend, ecoacoustic_mode,
         )
 
     files = list(_iter_audio_paths(path))
+    fuori = _sottocartelle_con_audio(path)
+    if fuori:
+        click.echo(click.style(
+            "Restano fuori i file audio delle sottocartelle "
+            + ", ".join(fuori) + ". Per analizzarli lancia analyze su ciascuna.",
+            fg="yellow"), err=True)
     if not files:
         click.echo(click.style("Nessun file audio valido trovato.", fg="red"))
         sys.exit(1)
@@ -661,12 +675,6 @@ def analyze_cmd(path, semantic, semantic_backend, ecoacoustic_mode,
     # «walk.flac» scrivevano le stesse uscite, e il secondo cancellava il primo.
     from .report_cmd import _ferma_su_collisioni
     _ferma_su_collisioni(files)
-    fuori = _sottocartelle_con_audio(path)
-    if fuori:
-        click.echo(click.style(
-            "Restano fuori i file audio delle sottocartelle "
-            + ", ".join(fuori) + ". Per analizzarli lancia analyze su ciascuna.",
-            fg="yellow"), err=True)
 
     # v0.20.0 (P1 addendum heritage): vocabolari CLAP dell'utente.
     clap_vocab_paths = [_resolve_user_path(p) for p in clap_vocab_paths]
@@ -719,7 +727,7 @@ def analyze_cmd(path, semantic, semantic_backend, ecoacoustic_mode,
         except Exception as e:
             click.echo(click.style(f"  ERRORE: {e}", fg="red"))
             traceback.print_exc()
-            results.append({"audio": str(audio), "error": str(e)})
+            results.append({"audio": str(audio), "error": str(e) or type(e).__name__})
 
     falliti = [r for r in results if r.get("error")]
     click.echo(click.style(
@@ -1090,8 +1098,8 @@ def enrich_cmd(annotation_path: Path, summary_path: Path, out_path: Path | None)
 @cli.command("agent")
 @click.argument("summary_path", type=click.Path(exists=True, path_type=Path))
 @click.option("--pdf", is_flag=True, default=False,
-              help="Rigenera il PDF completo usando il summary esistente (default: "
-                   "stampa solo il markdown dell'agente su stdout e salva <base>_agent.md)")
+              help="Rifà anche <base>_report.pdf dal summary, al posto di quello che "
+                   "c'è, con i grafici che trova in graphics/ (default: stampa solo il markdown dell'agente su stdout e salva <base>_agent.md)")
 @click.option("--output", "output_dir", type=click.Path(path_type=Path),
               default=None,
               help="Directory di output (default: accanto al summary.json)")
@@ -1110,8 +1118,9 @@ def agent_cmd(summary_path: Path, pdf: bool, output_dir: Path | None,
     Modalità:
     - default: stampa il markdown dell'agente su stdout e salva `<base>_agent.md`
       accanto al summary.
-    - `--pdf`: rigenera anche il PDF completo (richiede che `<base>_graphics/`
-      con gli spettrogrammi esista già accanto al summary).
+    - `--pdf`: rifà anche `<base>_report.pdf`, al posto di quello che c'è, con i
+      grafici che trova in `graphics/` accanto alle uscite. Per tenere il report
+      di prima si indica un'altra cartella con `--output`.
     """
     from . import agent_bridge, agent_payload, serialization, report_pdf
 
@@ -1367,8 +1376,11 @@ def main():
     # torna in quella di chi chiama, così ogni percorso relativo, uscite nuove
     # e controlli di click compresi, vale da lì.
     chiamante = os.environ.get("SOUNDSCAPE_CALLER_CWD", "")
-    if chiamante and os.path.isdir(chiamante):
-        os.chdir(chiamante)
+    if chiamante:
+        try:
+            os.chdir(chiamante)
+        except OSError as e:
+            sys.exit(f"La cartella da cui lanci il comando non si apre: {e}")
     cli(prog_name="soundscape")
 
 

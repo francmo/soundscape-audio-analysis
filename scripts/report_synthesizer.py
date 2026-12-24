@@ -42,6 +42,7 @@ def invoke_corpus_synthesizer(
     timeout_s: int = 300,
     retries: int = 1,
     fallback_model: str | None = None,
+    cartella: Path | None = None,
 ) -> dict:
     """Invoca `claude -p` non interattivo via stdin.
 
@@ -50,6 +51,10 @@ def invoke_corpus_synthesizer(
     `fallback_model` è indicato) passa al modello di riserva, più veloce.
     Stessa lezione della v0.6.2 sull'agente (300 s erano strutturalmente
     stretti per leggere 11 file e scrivere 2000-4000 parole).
+
+    v0.22.1: `cartella` è quella del report, che Claude deve poter leggere
+    anche coi permessi di serie. Gli strumenti sono di sola lettura, e una
+    risposta senza titoli Markdown conta come fallimento.
 
     Ritorna dict con chiavi:
         text          markdown dell'agente (sanitizzato) o placeholder
@@ -80,7 +85,9 @@ def invoke_corpus_synthesizer(
     attempts = 0
     for attempt in range(retries + 1):
         attempts += 1
-        cmd = ["claude", "-p", "--model", current_model]
+        cmd = ["claude", "-p", "--model", current_model, "--tools", "Read,Grep,Glob"]
+        if cartella is not None:
+            cmd += ["--add-dir", str(cartella)]
         try:
             result = subprocess.run(
                 cmd,
@@ -91,7 +98,8 @@ def invoke_corpus_synthesizer(
                 timeout=current_timeout,
                 encoding="utf-8",
             )
-            if result.returncode == 0 and result.stdout.strip():
+            scritto = result.returncode == 0 and result.stdout.strip()
+            if scritto and any(r.lstrip().startswith("#") for r in scritto.splitlines()):
                 raw = result.stdout.strip()
                 clean = sanitize_italiano(raw)
                 clean = _strip_preamble(clean)
@@ -104,7 +112,8 @@ def invoke_corpus_synthesizer(
                     "attempts": attempts,
                     "elapsed_s": round(time.time() - t0, 1),
                 }
-            last_error = result.stderr.strip() or "output vuoto"
+            last_error = (f"risposta senza titoli: {scritto[:200]}" if scritto
+                          else result.stderr.strip() or "output vuoto")
         except subprocess.TimeoutExpired:
             last_error = f"timeout dopo {current_timeout}s (model {current_model})"
             # Retry adattivo: timeout raddoppiato, modello di riserva se dato.

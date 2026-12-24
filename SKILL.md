@@ -87,7 +87,7 @@ Flag principali:
 - `--output=<dir>`              cartella di output (default: dir del file audio)
 - `--multichannel=auto|split|downmix-only`  gestione file multicanale (default auto)
 - `--agent/--no-agent`          invocazione agente compositivo (default attivo)
-- `--speech/--no-speech`        trascrizione dialoghi via faster-whisper + Silero VAD. Senza opzione parte da sola quando Speech è in testa in almeno l'80% delle finestre di PANNs. La traduzione italiana va al cloud (`claude -p`) ed è spenta di default dal 29/11/2026; si accende per una singola esecuzione con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`. L'agente attivo di default riceve ancora il testo trascritto, per tenerlo in locale `--no-agent`
+- `--speech/--no-speech`        trascrizione dialoghi via faster-whisper + Silero VAD. Senza opzione parte da sola quando Speech è in testa in almeno l'80% delle finestre del classificatore. La traduzione italiana va al cloud (`claude -p`) ed è spenta di default dal 29/11/2026; si accende per una singola esecuzione con `SOUNDSCAPE_TRADUZIONE_CLOUD=1`. L'agente attivo di default riceve ancora il testo trascritto, per tenerlo in locale `--no-agent`
 - `--clap-vocab=<file.json>`    vocabolario CLAP dell'utente, ripetibile (v0.20.0): blocchi additivi in `clap.custom_vocabularies` del summary, stessi embedding audio del vocabolario nativo
 - `--no-graphics`               salta tutti i grafici PNG, solo con `--report json` (v0.20.0)
 
@@ -128,9 +128,9 @@ soundscape report-merge <pdf_parziale> <sintesi.md>
 ```
 
 `soundscape report` scansiona la cartella indicata, lancia la pipeline `analyze`
-su ogni file (con cache di freschezza), raccoglie i summary JSON, genera cinque
+su ogni file (con cache di freschezza), raccoglie i summary JSON, genera i
 grafici comparativi (LUFS, dynamic range, heatmap bande Schafer, radar
-ecoacustico, similarità CLAP) e invoca una sessione Claude Code non interattiva
+ecoacustico e, con almeno due embedding, similarità CLAP) e invoca una sessione Claude Code non interattiva
 che usa il REPORT_ANALISI di Villa Ficana (`references/golden_reports/`) come
 riferimento di stile. Il PDF finale unisce panoramica, grafici e sintesi.
 
@@ -154,7 +154,7 @@ markdown esterna nel PDF esistente.
    - Generazione grafici (spettrogramma, waveform, timeline, radar)
    - Invocazione dell'agente `soundscape-composer-analyst` per la lettura critica
    - Generazione PDF ReportLab stile ABTEC40
-4. **Output**: PDF + JSON summary + PNG + scheda field recording nella cartella indicata.
+4. **Output**: PDF + JSON summary + PNG nella cartella indicata. La scheda di annotazione da compilare a mano la scrive a parte `scripts/generate_annotation_sheet.py`.
 
 ## Quando NON usare questa skill
 
@@ -186,8 +186,8 @@ legacy ~40 MB in `~/.cache/tfhub_modules/`).
 
 ## Firma dei report
 
-I PDF portano in copertina e nei metadati la prima riga di `author.txt`, nella cartella
-della skill (fuori dal repository). Senza il file escono senza autore.
+La prima riga di `author.txt`, nella cartella della skill (fuori dal repository), va sulla
+copertina dei report e nei metadati di ogni PDF. Senza il file escono senza autore.
 
 ## Riferimenti
 
@@ -222,9 +222,10 @@ Workflow tipico:
 
 1. L'utente annota un gold standard in browser (drag selection sul waveform,
    click su termine del vocabolario controllato).
-2. Esporta il JSON, lo deposita in `references/golden_analyses/<id>.json`.
-3. Il benchmark Python confronta l'output dell'agente compositivo contro
-   le annotazioni first-hand caricate via `load_annotation`.
+2. Esporta il JSON.
+3. `soundscape compare` misura l'accordo fra quell'annotazione e il summary.
+   `soundscape benchmark` confronta invece la lettura dell'agente con
+   un'analisi di riferimento in Markdown (`references/golden_analyses/`).
 
 ## Aggancio con l'agente compositivo
 

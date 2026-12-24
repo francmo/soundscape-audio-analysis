@@ -516,12 +516,11 @@ def trova_lettura(audio_path: Path) -> Path | None:
     """Il file di lettura più recente accanto all'audio (v0.22.1).
 
     `agent` scrive `<base>_agent.md` e `analyze` `<base>_report.pdf`, con gli
-    spazi del nome diventati trattini bassi. Fino alla 0.22.0 si cercava
-    `_agent_reading.md`, che nessun comando scrive."""
+    spazi del nome diventati trattini bassi."""
     basi = dict.fromkeys((safe_filename(audio_path.stem), audio_path.stem))
     candidati = [audio_path.with_name(b + coda) for b in basi
-                 for coda in ("_agent.md", "_agent_reading.md", "_report.pdf")]
-    presenti = [c for c in candidati if c.exists()]
+                 for coda in ("_agent.md", "_report.pdf")]
+    presenti = [c for c in candidati if c.is_file()]
     return max(presenti, key=lambda c: c.stat().st_mtime) if presenti else None
 
 
@@ -560,6 +559,11 @@ def _testo_della_lettura(pdf_or_txt_path: Path) -> str:
     titolo = INTESTAZIONI["lettura_compositiva"]
     prima = next((i for i, r in enumerate(pagine) if titolo in r), None)
     if prima is None:
+        # Un PDF qualsiasi si legge intero. Un report del toolkit senza la
+        # sezione, come quello di corpus, darebbe tabelle al posto della lettura.
+        if str((reader.metadata or {}).get("/Title") or "").startswith(
+                ("Soundscape Audio Analysis", "Corpus report")):
+            return ""
         return "\n".join("\n".join(r) for r in pagine)
     dopo = next((i for i in range(prima + 1, len(pagine))
                  if INTESTAZIONI["partitura_grafica"] in pagine[i]), len(pagine))
@@ -567,7 +571,7 @@ def _testo_della_lettura(pdf_or_txt_path: Path) -> str:
              if r != titolo and not _PIE_DI_PAGINA.fullmatch(r.strip())]
     testo = "\n".join(righe)
     # Report di versioni senza la partitura grafica, fino al colofone.
-    return testo.split("Documento prodotto dalla skill", 1)[0]
+    return testo.split("Documento prodotto ", 1)[0]
 
 
 # --------------------------------------------------------------------------- #

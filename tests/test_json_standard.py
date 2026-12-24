@@ -173,7 +173,7 @@ def test_payload_agente_json_standard(tmp_path):
         assert letto["ecoacoustic"]["aci"] is None
     finally:
         if out != src:
-            out.unlink(missing_ok=True)
+            shutil.rmtree(out.parent)
 
 
 # --- Prove di guardia, passano anche sulla 0.21.1 -------------------------

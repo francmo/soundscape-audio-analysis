@@ -356,7 +356,7 @@ def test_payload_ridotto_maschera_il_nome_del_file(tmp_path):
         assert "Vicolo_dei_Mori" not in testo and AGENT_PAYLOAD_MASK in testo
     finally:
         if out != payload:
-            out.unlink(missing_ok=True)
+            shutil.rmtree(out.parent)
 
 
 # ===========================================================================

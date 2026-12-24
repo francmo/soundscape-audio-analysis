@@ -1619,7 +1619,7 @@ def build_report(
                 "Timeline delle famiglie semantiche CLAP: ogni colore corrisponde "
                 "a una macro-categoria (biofonia, geofonia, antropofonia umana/meccanica, "
                 "paesaggio urbano/geografico, musica e processing, oggetti astratti). "
-                "Intensità del colore proporzionale al cosine score di similarità.",
+                "Il colore è più intenso dove il punteggio della famiglia è più alto.",
                 styles["caption"],
             ))
         except Exception:

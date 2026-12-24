@@ -58,18 +58,21 @@ def ensure_dir(path: Path) -> Path:
     return Path(path)
 
 
-def scarica_file(url: str, destinazione: Path) -> None:
+def scarica_file(url: str, destinazione: Path, byte_attesi: int | None = None) -> None:
     """Scarica `url` in `destinazione` con urllib (v0.22.1).
 
-    Il file prende il suo nome solo a scaricamento finito, così
-    un'interruzione non lascia un modello troncato che le analisi successive
-    prenderebbero per buono.
+    Il file prende il suo nome solo a scaricamento finito e con la dimensione
+    attesa, così un'interruzione non lascia un modello troncato che le analisi
+    successive prenderebbero per buono.
     """
     import urllib.request
     destinazione.parent.mkdir(parents=True, exist_ok=True)
     parziale = destinazione.with_name(f"{destinazione.name}.{os.getpid()}.part")
     try:
         urllib.request.urlretrieve(url, str(parziale))
+        letti = parziale.stat().st_size
+        if byte_attesi is not None and letti != byte_attesi:
+            raise OSError(f"{destinazione.name}, scaricati {letti} byte su {byte_attesi}")
         parziale.replace(destinazione)
     finally:
         parziale.unlink(missing_ok=True)

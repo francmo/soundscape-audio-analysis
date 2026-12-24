@@ -7,9 +7,9 @@ La lettura compositiva torna nei PDF, l'installazione da zero funziona e cinque 
 ### Lettura compositiva
 
 - L'agente si sceglie con `--agent`. Claude Code (visto dalla 2.1.353) legge il valore di `--agents` come JSON o come file, e `analyze` scriveva il PDF senza la lettura.
-- La copia mascherata del payload sta in una cartella temporanea tutta sua, aperta con `--add-dir`. Coi permessi di serie `claude -p` non legge fuori dalla cartella di lavoro, quindi la lettura mancava anche a chi aveva l'agente. Gli strumenti sono Read, Grep e Glob.
+- La copia mascherata del payload sta in una cartella temporanea tutta sua, che è anche la cartella di lavoro di Claude. Coi permessi di serie `claude -p` legge solo lì dentro, quindi la lettura mancava anche a chi aveva l'agente. Gli strumenti sono Read, Grep e Glob.
 - Senza la definizione dell'agente, che sta fuori dal repository, parte il solo prompt, che contiene le istruzioni.
-- Una risposta senza titoli Markdown, per esempio «non riesco a leggere il file» con stato 0, conta come fallimento e si ritenta.
+- Una risposta con meno di tre delle sette sezioni chieste, per esempio «non riesco a leggere il file» con stato 0, conta come fallimento e si ritenta.
 - `analyze` elenca alla fine le registrazioni rimaste senza lettura.
 - Nel PDF la lettura passa dal renderer Markdown del report di corpus. Quello di prima fondeva gli elenchi in una riga, lasciava gli apici inversi e metteva in grassetto la sola prima occorrenza di ogni paragrafo.
 
@@ -17,7 +17,7 @@ La lettura compositiva torna nei PDF, l'installazione da zero funziona e cinque 
 
 - `requirements.txt` elenca `torchvision`, che laion-clap importa senza dichiararla, e `mistune`, e tiene torch sotto la 2.16, la prima versione che rifiuta il checkpoint di PANNs, salvato nel formato precedente a PyTorch 1.6. Dalla 2.11 alla 2.15 si carica.
 - Le etichette di PANNs si scaricano prima di importare `panns_inference`, che altrimenti le chiede a `wget`. `wget` esce dai requisiti.
-- Un modello prende il suo nome solo a scaricamento finito, e un checkpoint di PANNs troncato o un CSV delle etichette incompleto si riscaricano.
+- Un modello prende il suo nome solo a scaricamento finito e con la dimensione pubblicata. Un checkpoint di PANNs o di CLAP di dimensione diversa e un CSV delle etichette incompleto si riscaricano.
 
 ### Opzioni e testi
 
@@ -32,8 +32,16 @@ La lettura compositiva torna nei PDF, l'installazione da zero funziona e cinque 
 - A01, `analyze` si ferma prima della prima analisi quando due file scriverebbero le stesse uscite, come già faceva `report`, e nomina le sottocartelle con audio che lascia fuori.
 - A02, `analyze` esce con stato 1 quando un file fallisce, ed elenca riusciti e falliti.
 - A05, `benchmark` prende dal PDF la sola lettura, che prima arrivava al colofone, cerca il più recente fra `_agent.md` e `_report.pdf` col nome che gli altri comandi scrivono, e rifiuta un segnaposto.
-- C02, se la copia mascherata non si scrive la chiamata a Claude non parte. Dalla copia escono anche le righe di FFmpeg, che riportano il percorso del file.
-- E04, attraverso `bin/soundscape` i percorsi relativi valgono dalla cartella di chi chiama per tutti i comandi, uscite nuove comprese. Prima un `--output` nuovo finiva nella cartella della skill e un omonimo della skill vinceva sul file dell'utente. Le chiamate a Claude restano nella cartella della skill.
+- C02, se la copia mascherata non si scrive la chiamata a Claude non parte. Dei motivi tecnici passano solo quelli noti, senza le righe di FFmpeg, che riportano il percorso del file, e questo vale anche per la sintesi di corpus.
+- E04, attraverso `bin/soundscape` i percorsi relativi valgono dalla cartella di chi chiama per tutti i comandi, uscite nuove comprese. Prima un `--output` nuovo finiva nella cartella della skill e un omonimo della skill vinceva sul file dell'utente. Sintesi e traduzione restano nella cartella della skill.
+
+### Sintesi di corpus
+
+- Claude può leggere la cartella del report anche coi permessi di serie, con i soli strumenti di lettura, e una risposta senza titoli conta come fallimento. Il file dato con `--golden` si copia accanto ai payload, così `report-resynth` lo ritrova.
+
+### Revisione del diff
+
+Astra (lotto B0221, 24/12/2026) ha letto il diff e ha dato 36 rilievi. Le correzioni sono dentro le voci qui sopra.
 
 ### Documenti, esempio e integrazione continua
 

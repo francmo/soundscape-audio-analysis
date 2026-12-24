@@ -431,7 +431,13 @@ def run_corpus_report(
         file_payload_paths.append(payload_path)
 
     # 9. Prompt di sintesi
-    golden = golden_path or config.GOLDEN_VILLA_FICANA
+    # v0.22.1 (rilievi R15 e R16). Un riferimento dell'utente si copia accanto
+    # ai payload, così Claude legge una cartella sola e `report-resynth` lo
+    # ritrova da qualunque posizione.
+    golden = config.GOLDEN_VILLA_FICANA
+    if golden_path:
+        golden = payloads_dir / "riferimento_di_stile.md"
+        golden.write_text(Path(golden_path).read_text(encoding="utf-8"), encoding="utf-8")
     template_path = config.TEMPLATES_DIR / "report_synth_prompt.md"
     prompt_text = rs.build_synth_prompt(
         template_path=template_path,
@@ -466,6 +472,7 @@ def run_corpus_report(
             model=model,
             timeout_s=timeout_s,
             fallback_model=config.CORPUS_REPORT_FALLBACK_MODEL,
+            cartella=output_dir,
         )
         if synth_result["fallback_used"]:
             click.echo(click.style(
@@ -581,6 +588,7 @@ def resynth_corpus(
         model=model,
         timeout_s=timeout_s,
         fallback_model=config.CORPUS_REPORT_FALLBACK_MODEL,
+        cartella=report_dir,
     )
     if synth_result["fallback_used"]:
         raise click.ClickException(

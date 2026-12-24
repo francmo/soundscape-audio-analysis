@@ -110,11 +110,13 @@ YAMNET_FRAME_HOP_S = 0.48
 
 # PANNs
 PANNS_CHECKPOINT_URL = "https://zenodo.org/records/3987831/files/Cnn14_mAP%3D0.431.pth?download=1"
+PANNS_CHECKPOINT_BYTE = 327_428_481  # Zenodo 3987831, letto il 24/12/2026
 PANNS_SR = 32000
 
 # CLAP auto-tagging (v0.2.1)
 CLAP_MODEL_NAME = "music_audioset_epoch_15_esc_90.14"
 CLAP_CHECKPOINT_URL = "https://huggingface.co/lukewys/laion_clap/resolve/main/music_audioset_epoch_15_esc_90.14.pt"
+CLAP_CHECKPOINT_BYTE = 2_352_471_003  # Hugging Face, letto il 24/12/2026
 CLAP_SEGMENT_S = 10.0
 CLAP_TOP_K = 3
 
@@ -687,10 +689,9 @@ ECO_ANTHROPOPHONY_BAND = (1000, 2000)
 # v0.9.0 Step A: backend indici ecoacustici.
 # - "legacy": implementazione custom storica (scripts/ecoacoustic.py, v0.2+).
 # - "maad": thin wrapper sopra scikit-maad (scripts/ecoacoustic_maad.py),
-#   libreria peer-reviewed (Ulloa et al. 2021, SoftwareX). Output API identico.
-# Il flip del default a "maad" avverra' in v0.10.0 solo se il parity test
-# (tests/test_ecoacoustic_parity.py + corpus golden v1) conferma delta
-# accettabili documentati nel research log.
+#   libreria peer-reviewed (Ulloa et al. 2021, SoftwareX). Stesse chiavi.
+# I due motori danno valori su scale diverse (ACI e BI), da tenere in confronti
+# separati.
 ECO_BACKEND = "legacy"
 
 # v0.22.0 (revisione di Astra sulla 0.21.0, rilievo R07, e sulla 0.21.1,

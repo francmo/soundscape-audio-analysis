@@ -1,6 +1,6 @@
 """Loader per il formato JSON 1.x della PWA Soundscape Annotation Atelier.
 
-La PWA companion (https://soundscape-annotation-atelier.vercel.app/) esporta
+La PWA companion (https://atelier.francescomariano.art/) esporta
 file `*.annotation.json` con vocabolario controllato sulle 8 tassonomie
 canoniche (Schaeffer, Smalley, Schafer, Krause, Chion, Truax, Westerkamp,
 Wishart). Questo modulo li carica e li espone come dataclass Python utilizzabili

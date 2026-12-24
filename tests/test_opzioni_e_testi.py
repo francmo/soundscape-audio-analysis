@@ -32,7 +32,10 @@ def test_skill_md_dice_le_opzioni_e_i_default_della_cli():
     assert citate <= visibili, citate - visibili
     for nome in ("--compare", "--report", "--ecoacoustic", "--multichannel"):
         riga = next(r for r in blocco.splitlines() if r.startswith(f"- `{nome}"))
-        assert f"default {opzioni[nome].default}" in riga, riga
+        assert re.search(r"default ([\w-]+)(?=[);,:])", riga).group(1) == opzioni[nome].default, riga
+    formati = re.search(r"`--report=([\w|]+)`", blocco).group(1).split("|")
+    assert set(formati) == set(opzioni["--report"].type.choices)
+    assert "0.10.0" not in opzioni["--ecoacoustic-backend"].help
 
 
 @pytest.fixture

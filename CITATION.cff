@@ -8,14 +8,14 @@ authors:
     given-names: Francesco
     orcid: "https://orcid.org/0009-0003-4718-3633"
 version: 0.22.1
-date-released: 2026-12-24
+date-released: 2026-12-25
 doi: 10.5281/zenodo.24985918
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24985918
     description: "Concept DOI, always resolves to the latest version"
   - type: doi
-    value: 10.5281/zenodo.DA-ASSEGNARE
+    value: 10.5281/zenodo.25626186
     description: "DOI of version 0.22.1"
 license: Apache-2.0
 url: "https://francescomariano.art/en/ricerca/soundscape-annotation/"

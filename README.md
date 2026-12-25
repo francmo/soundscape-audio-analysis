@@ -199,7 +199,7 @@ Please cite the software and the working paper. On GitHub, *Cite this repository
   title   = {{Soundscape Audio Analysis}},
   year    = {2026},
   version = {v0.22.1},
-  doi     = {10.5281/zenodo.DA-ASSEGNARE},
+  doi     = {10.5281/zenodo.25626186},
   url     = {https://github.com/francmo/soundscape-audio-analysis}
 }
 

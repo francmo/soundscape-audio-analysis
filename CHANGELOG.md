@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.22.1] - 2026-12-24
+## [0.22.1] - 2026-12-25
 
 La lettura compositiva torna nei PDF, l'installazione da zero funziona e cinque rilievi della revisione della vetrina sono chiusi. **I valori calcolati restano quelli della 0.22.0** e la revisione del calcolo resta 0.22.0. Sull'esempio i 1157 valori del summary coincidono, tolti data, tempi, versione e le frasi corrette della descrizione.
 
